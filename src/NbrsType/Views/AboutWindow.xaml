@@ -3,10 +3,10 @@
         Width="480" Height="410" ResizeMode="NoResize" Style="{StaticResource {x:Type Window}}" WindowStartupLocation="CenterScreen">
     <StackPanel Margin="32">
         <TextBlock Text="nbrstype" FontSize="36" FontWeight="SemiBold" Foreground="{StaticResource Accent}" FlowDirection="LeftToRight" HorizontalAlignment="Right" />
-        <TextBlock Text="الإصدار 0.1.0 · Windows x64" Style="{StaticResource MutedText}" Margin="0,4,0,24" />
+        <TextBlock Text="الإصدار 0.2.0 · Windows x64" Style="{StaticResource MutedText}" Margin="0,4,0,24" />
         <TextBlock Text="لغة أقرب. كتابة أسهل." FontSize="22" Margin="0,0,0,14" />
-        <TextBlock Text="تطبيق مجاني لتبديل العربية والإنجليزية، وكتابة النصوص ونسخ العبارات المتكررة." Style="{StaticResource MutedText}" />
+        <TextBlock Text="لوحة مفاتيح مرئية عربية وإنجليزية، تكتب مباشرة في التطبيق النشط وتدرج العبارات المحفوظة." Style="{StaticResource MutedText}" />
         <TextBlock Text="لا يقرأ حقول التطبيقات الأخرى ولا يسجّل ضغطات المفاتيح. تُخزّن النصوص التي تحفظها محليًا دون تشفير؛ تجنب المعلومات الحساسة." Style="{StaticResource MutedText}" Margin="0,14,0,0" FontSize="12" />
-        <TextBlock Text="تكامل المتصفحات والإدراج المباشر ولوحة المفاتيح المرئية مخططة لإصدارات لاحقة." Style="{StaticResource MutedText}" Margin="0,14,0,0" FontSize="12" />
+        <TextBlock Text="قد ترفض التطبيقات المحمية أو المرتفعة الإدخال. تكامل المتصفحات بالماوس الأوسط مخطط لمرحلة لاحقة." Style="{StaticResource MutedText}" Margin="0,14,0,0" FontSize="12" />
     </StackPanel>
 </Window>

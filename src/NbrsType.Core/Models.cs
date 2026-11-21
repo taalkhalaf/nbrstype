@@ -4,6 +4,11 @@ public sealed class AppSettings
 {
     public bool StartWithWindows { get; set; }
     public bool AlwaysOnTop { get; set; }
+    public bool KeyboardFloating { get; set; }
+    public bool ShowNumberRow { get; set; } = true;
+    public bool KeepKeyboardVisible { get; set; } = true;
+    public double KeyboardScale { get; set; } = 1;
+    public string KeyboardShortcut { get; set; } = "Ctrl+Alt+K";
     public double PanelLeft { get; set; } = 120;
     public double PanelTop { get; set; } = 120;
     public double PanelWidth { get; set; } = 640;
@@ -11,6 +16,9 @@ public sealed class AppSettings
 
     public void Normalize()
     {
+        KeyboardScale = double.IsFinite(KeyboardScale) ? Math.Clamp(KeyboardScale, 0.8, 1.4) : 1;
+        if (!new[] { "Ctrl+Alt+K", "Ctrl+Alt+J", "Ctrl+Alt+Space" }.Contains(KeyboardShortcut))
+            KeyboardShortcut = "Ctrl+Alt+K";
         PanelWidth = double.IsFinite(PanelWidth) ? Math.Clamp(PanelWidth, 480, 2400) : 640;
         PanelHeight = double.IsFinite(PanelHeight) ? Math.Clamp(PanelHeight, 360, 1600) : 460;
         if (!double.IsFinite(PanelLeft)) PanelLeft = 120;

@@ -1,41 +1,79 @@
 <Window x:Class="NbrsType.Views.PanelWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="nbrstype — لوحة الكتابة"
-        Width="640" Height="460" MinWidth="480" MinHeight="360" WindowStartupLocation="Manual" Style="{StaticResource {x:Type Window}}">
-    <Grid Margin="22">
-        <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
-        <Grid Margin="0,0,0,18">
-            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-            <StackPanel><TextBlock Text="مساحة للكلمات" FontSize="25" FontWeight="SemiBold" />
-                <TextBlock Text="اكتب هنا، ثم انسخ إلى أي تطبيق." Style="{StaticResource MutedText}" Margin="0,3,0,0" /></StackPanel>
-            <StackPanel Grid.Column="1" VerticalAlignment="Center" Orientation="Horizontal" FlowDirection="LeftToRight" Margin="16,0,0,0">
-                <Button Content="⋯" Click="Menu_Click" ToolTip="النصوص والإعدادات" AutomationProperties.Name="قائمة التطبيق" Padding="10,4" Margin="10,0,0,0">
-                    <Button.ContextMenu>
-                        <ContextMenu FlowDirection="RightToLeft" Background="#1C2330" Foreground="#F1F5FA">
-                            <MenuItem Header="النصوص المحفوظة" Click="Snippets_Click" />
-                            <MenuItem Header="الإعدادات" Click="Settings_Click" />
-                            <MenuItem Header="حول التطبيق" Click="About_Click" />
-                        </ContextMenu>
-                    </Button.ContextMenu>
-                </Button>
-                <Border Background="#223C42" CornerRadius="7" Padding="12,6" VerticalAlignment="Center">
-                    <TextBlock Text="{Binding LanguageLabel}" Foreground="{StaticResource Accent}" FontWeight="SemiBold" FlowDirection="LeftToRight" />
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+        Title="nbrstype — لوحة المفاتيح" Width="1000" Height="390" MinWidth="680" MinHeight="280"
+        WindowStyle="None" ResizeMode="CanResizeWithGrip" ShowInTaskbar="True" ShowActivated="False" Focusable="False"
+        FlowDirection="LeftToRight" WindowStartupLocation="Manual" Style="{StaticResource {x:Type Window}}">
+    <shell:WindowChrome.WindowChrome><shell:WindowChrome CaptionHeight="0" ResizeBorderThickness="6" CornerRadius="14" GlassFrameThickness="0" /></shell:WindowChrome.WindowChrome>
+    <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolVisibility" />
+        <Style x:Key="Key" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="Focusable" Value="False" /><Setter Property="IsTabStop" Value="False" />
+            <Setter Property="Margin" Value="3" /><Setter Property="Padding" Value="5,2" />
+            <Setter Property="FontSize" Value="23" /><Setter Property="MinHeight" Value="30" />
+            <Setter Property="Background" Value="#26313E" /><Setter Property="BorderBrush" Value="#39495C" />
+        </Style>
+        <Style x:Key="Tool" TargetType="Button" BasedOn="{StaticResource Key}">
+            <Setter Property="FontSize" Value="14" /><Setter Property="Padding" Value="12,6" />
+        </Style>
+    </Window.Resources>
+    <Border Background="#111923" BorderBrush="#405366" BorderThickness="1" CornerRadius="13" Padding="10,5,10,8">
+        <Grid>
+            <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="0.27*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+            <Grid Margin="3,0,3,4">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" MouseLeftButtonDown="DragHeader_MouseDown" Background="Transparent">
+                    <TextBlock Text="nbrstype" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource Accent}" Margin="8,0,12,0" />
+                    <TextBlock Text="لوحة المفاتيح" FontSize="12" Foreground="{StaticResource Muted}" VerticalAlignment="Center" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal">
+                    <Button Content="▤  النصوص" Command="{Binding SnippetsCommand}" Style="{StaticResource Tool}" AutomationProperties.Name="النصوص السريعة" />
+                    <Button Content="⚙" Click="Settings_Click" ToolTip="الإعدادات" Style="{StaticResource Tool}" AutomationProperties.Name="الإعدادات" />
+                    <Button Content="▣" Command="{Binding FloatingCommand}" ToolTip="{Binding ModeLabel}" Style="{StaticResource Tool}" AutomationProperties.Name="تبديل الوضع المثبت والعائم" />
+                    <Button Content="⌄  إخفاء" Click="Hide_Click" Style="{StaticResource Tool}" AutomationProperties.Name="إخفاء لوحة المفاتيح" />
+                </StackPanel>
+            </Grid>
+            <Grid Grid.Row="1">
+                <Grid.RowDefinitions><RowDefinition x:Name="NumbersHeight" Height="*" /><RowDefinition Height="3*" /></Grid.RowDefinitions>
+                <Grid x:Name="NumbersHost" />
+                <Grid Grid.Row="1" x:Name="RowsHost" />
+                <Border Grid.RowSpan="2" Background="#172330" CornerRadius="9" BorderBrush="#405366" BorderThickness="1" Padding="12"
+                        Visibility="{Binding ShowSnippets, Converter={StaticResource BoolVisibility}}">
+                    <Grid FlowDirection="RightToLeft">
+                        <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+                        <DockPanel Margin="0,0,0,8">
+                            <Button DockPanel.Dock="Left" Content="إدارة النصوص" Click="ManageSnippets_Click" Style="{StaticResource Tool}" />
+                            <TextBlock Text="اضغط العبارة لإدراجها في الحقل النشط" VerticalAlignment="Center" Foreground="{StaticResource Accent}" />
+                        </DockPanel>
+                        <Grid Grid.Row="1">
+                            <TextBlock Text="لا توجد نصوص محفوظة. أضفها من الإعدادات ← إدارة النصوص." VerticalAlignment="Center" HorizontalAlignment="Center" Foreground="{StaticResource Muted}" TextWrapping="Wrap">
+                                <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed" /><Style.Triggers>
+                                    <DataTrigger Binding="{Binding Snippets.Count}" Value="0"><Setter Property="Visibility" Value="Visible" /></DataTrigger>
+                                </Style.Triggers></Style></TextBlock.Style>
+                            </TextBlock>
+                            <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+                                <ItemsControl ItemsSource="{Binding Snippets}" Focusable="False">
+                                    <ItemsControl.ItemTemplate><DataTemplate>
+                                        <Button Click="InsertSnippet_Click" HorizontalContentAlignment="Stretch" Style="{StaticResource Tool}" Margin="3,3,3,7" AutomationProperties.Name="{Binding Title}">
+                                            <StackPanel><TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
+                                                <TextBlock Text="{Binding Content}" TextTrimming="CharacterEllipsis" MaxHeight="24" Foreground="{StaticResource Muted}" FontSize="12" />
+                                            </StackPanel>
+                                        </Button>
+                                    </DataTemplate></ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                        </Grid>
+                    </Grid>
                 </Border>
-            </StackPanel>
+            </Grid>
+            <Grid Grid.Row="2" Margin="0,3,0,0">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="1.3*" /><ColumnDefinition Width="1.4*" /><ColumnDefinition Width="7*" /></Grid.ColumnDefinitions>
+                <Button Content="{Binding SymbolsLabel}" Command="{Binding SymbolsCommand}" Style="{StaticResource Key}" FontSize="17" AutomationProperties.Name="الرموز والحروف" />
+                <Button Grid.Column="1" Command="{Binding ToggleCommand}" Style="{StaticResource Key}" FontSize="19" AutomationProperties.Name="تبديل اللغة">
+                    <StackPanel Orientation="Horizontal"><TextBlock Text="🌐" FontFamily="Segoe UI Symbol" Margin="0,0,8,0" /><TextBlock Text="{Binding LanguageLabel}" /></StackPanel>
+                </Button>
+                <Button Grid.Column="2" Content="مسافة  /  Space" Click="Space_Click" Style="{StaticResource Key}" Background="#354B58" FontSize="15" AutomationProperties.Name="Space" />
+            </Grid>
+            <TextBlock Grid.Row="3" Text="{Binding Status}" ToolTip="{Binding Status}" FlowDirection="RightToLeft" Foreground="{StaticResource Muted}" FontSize="11" Margin="6,6,6,0" TextTrimming="CharacterEllipsis" />
         </Grid>
-        <WrapPanel Grid.Row="1" Margin="0,0,0,12">
-            <Button Content="نسخ" Command="{Binding CopyCommand}" Style="{StaticResource PrimaryButton}" Margin="0,0,0,6" AutomationProperties.Name="نسخ نص اللوحة" />
-            <Button Content="لصق" Click="Paste_Click" Margin="8,0,0,6" />
-            <Button Content="مسح" Command="{Binding ClearCommand}" Margin="8,0,0,6" />
-            <Button Content="تبديل اللغة" Command="{Binding ToggleCommand}" Margin="8,0,0,6" Focusable="False" />
-        </WrapPanel>
-        <TextBox x:Name="Editor" Grid.Row="2" Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}"
-                 FlowDirection="{Binding TextDirection}" AcceptsReturn="True" AcceptsTab="True" TextWrapping="Wrap"
-                 VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" FontSize="19"
-                 SpellCheck.IsEnabled="False" AutomationProperties.Name="منطقة الكتابة" />
-        <Grid Grid.Row="3" Margin="0,12,0,0">
-            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-            <TextBlock Text="{Binding Status}" Style="{StaticResource MutedText}" FontSize="12" Margin="0,0,10,0" />
-            <TextBlock Grid.Column="1" Text="{Binding CharacterCount}" Foreground="{StaticResource Muted}" FontSize="12" VerticalAlignment="Top" />
-        </Grid>
-    </Grid>
+    </Border>
 </Window>

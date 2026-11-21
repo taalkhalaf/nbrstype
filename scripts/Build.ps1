@@ -1,4 +1,4 @@
-param([switch]$Test, [switch]$Publish, [switch]$SelfContained)
+param([switch]$Test, [switch]$Publish, [switch]$SelfContained, [switch]$Package)
 $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path -Parent $PSScriptRoot
 $localDotnet = Join-Path $projectRoot '.build\dotnet10\dotnet.exe'
@@ -29,10 +29,26 @@ try {
         & '.\tests\NbrsType.WindowsTests\bin\Release\net10.0-windows\win-x64\NbrsType.WindowsTests.exe'
         if ($LASTEXITCODE -ne 0) { throw 'Windows tests failed' }
     }
+    if ($Package) {
+        $output = Join-Path $projectRoot 'artifacts\0.2.0\win-x64-self-contained'
+        $configPath = Join-Path $projectRoot 'NuGet.Config'
+        & $taskDotnet build src\NbrsType\NbrsType.csproj -c Release -r win-x64 -p:SelfContained=true "-p:RestoreConfigFile=$configPath" -o $output --nologo
+        if ($LASTEXITCODE -ne 0) { throw 'Self-contained build failed' }
+        Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'QUICKSTART.txt') -Destination $output
+        $archiveBase = Join-Path $projectRoot 'artifacts\0.2.0\nbrstype-0.2.0-win-x64-self-contained'
+        $archive = "$archiveBase.zip"
+        $revision = 1
+        while (Test-Path -LiteralPath $archive) { $revision++; $archive = "$archiveBase.$revision.zip" }
+        Compress-Archive -Path (Join-Path $output '*') -DestinationPath $archive -CompressionLevel Optimal
+        $hash = Get-FileHash -LiteralPath $archive -Algorithm SHA256
+        ($hash.Hash.ToLowerInvariant() + '  ' + (Split-Path -Leaf $archive)) | Set-Content -LiteralPath ($archive + '.sha256') -Encoding ASCII
+        Write-Host "Ready: $output\nbrstype.exe"
+        Write-Host "ZIP: $archive"
+    }
     if ($Publish) {
         $flavor = if ($SelfContained) { 'win-x64-self-contained' } else { 'win-x64' }
         $standalone = if ($SelfContained) { 'true' } else { 'false' }
-        $output = Join-Path $projectRoot "artifacts\0.1.0\net10\$flavor"
+        $output = Join-Path $projectRoot "artifacts\0.2.0\$flavor"
         & $taskDotnet publish src\NbrsType\NbrsType.csproj -c Release -r win-x64 --self-contained $standalone --configfile (Join-Path $projectRoot 'NuGet.Config') -o $output --nologo
         if ($LASTEXITCODE -ne 0) { throw 'Publish failed' }
         Write-Host "Ready: $output\nbrstype.exe"

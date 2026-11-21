@@ -36,6 +36,27 @@ try
                settings.PanelHeight == 360 && settings.PanelTop == 120);
     });
     var store = new JsonStore(root);
+    Check("Keyboard distribution, one-shot Shift, Arabic lam-alef and symbols", () =>
+    {
+        var english = KeyboardLayout.Create(InputLanguage.English, false, false);
+        Expect(english.Count == 3 && english[0].Keys[0].Text == "q" && english[1].Keys[0].Text == "a");
+        Expect(english[2].Keys[0].Action == KeyAction.Shift && english[0].Keys.Last().Action == KeyAction.Backspace);
+        Expect(english[1].Keys.Last().Action == KeyAction.Enter && KeyboardLayout.Numbers.Count == 10);
+        Expect(KeyboardLayout.Create(InputLanguage.English, true, false)[0].Keys[0].Text == "Q");
+        Expect(KeyboardLayout.Create(InputLanguage.Arabic, false, false)[2].Keys.Any(k => k.Text == "لا"));
+        Expect(KeyboardLayout.Create(InputLanguage.English, false, true)[0].Keys.Any(k => k.Text == "@"));
+    });
+    Check("0.1 settings migrate with keyboard defaults and retain saved data", () =>
+    {
+        File.WriteAllText(Path.Combine(root, "legacy.json"), "{\"PanelLeft\":180,\"PanelWidth\":800,\"AlwaysOnTop\":false}");
+        var settings = store.Load("legacy.json", () => new AppSettings());
+        Expect(!settings.KeyboardFloating && settings.KeepKeyboardVisible && settings.ShowNumberRow &&
+            settings.KeyboardScale == 1 && settings.KeyboardShortcut == "Ctrl+Alt+K" && settings.PanelLeft == 180 && settings.PanelWidth == 800);
+        settings.KeyboardFloating = true; settings.KeyboardScale = 1.2; settings.ShowNumberRow = false; settings.KeyboardShortcut = "Ctrl+Alt+J";
+        store.Save("legacy.json", settings);
+        var reloaded = new JsonStore(root).Load("legacy.json", () => new AppSettings());
+        Expect(reloaded.KeyboardFloating && reloaded.KeyboardScale == 1.2 && !reloaded.ShowNumberRow && reloaded.KeyboardShortcut == "Ctrl+Alt+J");
+    });
     Check("Settings survive reload", () =>
     {
         store.Save("settings.json", new AppSettings { PanelLeft = -720, PanelTop = 50, PanelWidth = 800, AlwaysOnTop = true });

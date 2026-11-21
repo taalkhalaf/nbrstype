@@ -4,12 +4,48 @@ using NbrsType.Services;
 using NbrsType.ViewModels;
 using NbrsType.Views;
 using NbrsType.Interop;
+using InputLanguage = NbrsType.Core.InputLanguage;
 
 internal static class Program
 {
     [STAThread]
     private static int Main(string[] args)
     {
+        if (args is ["--type-qa-foreground"])
+        {
+            var foreground = NativeMethods.GetForegroundWindow();
+            NativeMethods.GetWindowThreadProcessId(foreground, out var processId);
+            var processName = System.Diagnostics.Process.GetProcessById((int)processId).ProcessName;
+            if (processName is not ("Notepad" or "brave" or "msedge"))
+            { Console.WriteLine("Refused: activate the known QA Notepad/browser field first."); return 1; }
+            Console.WriteLine("QA destination: " + processName);
+            var language = new InputLanguageService(); language.Observe();
+            var result = new TextInputService(language).SendSnippetAsync("مرحبًا من nbrstype\nHello 0.2.0").GetAwaiter().GetResult();
+            Console.WriteLine(result.Message);
+            return result.Success ? 0 : 1;
+        }
+        if (args is ["--keyboard-probe"])
+        {
+            try
+            {
+                var application = new System.Windows.Application { ShutdownMode = System.Windows.ShutdownMode.OnExplicitShutdown };
+                application.Resources.MergedDictionaries.Add(new System.Windows.ResourceDictionary
+                { Source = new Uri("pack://application:,,,/nbrstype;component/Views/Theme.xaml") });
+                var service = new InputLanguageService(); service.Observe();
+                var foreground = NativeMethods.GetForegroundWindow();
+                NativeMethods.GetWindowThreadProcessId(foreground, out var process);
+                Console.WriteLine($"Foreground process: {process}; full screen: {service.IsFullScreen}");
+                var probeSettings = new AppSettings();
+                var probeStore = new JsonStore(Path.Combine(Path.GetTempPath(), "nbrstype-probe-" + Guid.NewGuid().ToString("N")));
+                var settingsModel = new SettingsViewModel(probeSettings, probeStore, new StartupService(), service, "probe");
+                var model = new PanelViewModel(service, new TextInputService(service), settingsModel, new());
+                var keyboard = new PanelWindow(probeSettings, settingsModel, model, service);
+                keyboard.ShowKeyboard();
+                Console.WriteLine($"Keyboard visible: {keyboard.IsVisible}; foreground preserved: {foreground == NativeMethods.GetForegroundWindow()}");
+                keyboard.CloseForExit(); application.Shutdown(); return 0;
+            }
+            catch (Exception error) { Console.WriteLine(error); return 1; }
+        }
         if (args is ["--toggle-foreground"])
         {
             var service = new InputLanguageService(); service.Observe();
@@ -29,17 +65,35 @@ internal static class Program
             var store = new JsonStore(root);
             var input = new InputLanguageService(); input.Observe();
             var clipboard = new ClipboardService();
-            var settings = new AppSettings();
+            var settings = new AppSettings { KeyboardFloating = true };
             var vm = new SettingsViewModel(settings, store, new StartupService(), input, "Test");
-            var panelVm = new PanelViewModel(input, clipboard);
-            var panel = new PanelWindow(settings, vm, panelVm, clipboard);
-            if (panel.FlowDirection != System.Windows.FlowDirection.RightToLeft ||
+            var panelVm = new PanelViewModel(input, new TextInputService(input), vm, new());
+            var panel = new PanelWindow(settings, vm, panelVm, input);
+            if (panel.FlowDirection != System.Windows.FlowDirection.LeftToRight ||
                 panel.Background is not System.Windows.Media.SolidColorBrush { Color: var color } || color.R != 0x11)
                 throw new Exception("Window theme / RTL was not applied");
             panel.Show();
+            var panelHandle = new System.Windows.Interop.WindowInteropHelper(panel).Handle;
+            if (((long)NativeMethods.GetWindowLongPtr(panelHandle, -20) & 0x08000000) == 0 || panel.ShowActivated)
+                throw new Exception("Keyboard must use WS_EX_NOACTIVATE / ShowActivated=false");
+            Console.WriteLine("PASS native non-activating keyboard style");
             panel.Left = 250; panel.Top = 200; panel.Width = 720; panel.Height = 500;
             panel.UpdateLayout();
             System.Windows.Threading.Dispatcher.CurrentDispatcher.Invoke(System.Windows.Threading.DispatcherPriority.Loaded, new Action(() => { }));
+            var floatingBefore = new System.Windows.Rect(panel.Left, panel.Top, panel.ActualWidth, panel.ActualHeight);
+            panelVm.FloatingCommand.Execute(null);
+            panel.UpdateLayout();
+            var monitorInfo = new NativeMethods.MonitorInfo { Size = System.Runtime.InteropServices.Marshal.SizeOf<NativeMethods.MonitorInfo>() };
+            if (!NativeMethods.GetWindowRect(panelHandle, out var docked) ||
+                !NativeMethods.GetMonitorInfo(NativeMethods.MonitorFromWindow(panelHandle, 2), ref monitorInfo) ||
+                docked.Bottom > monitorInfo.Work.Bottom || docked.Left < monitorInfo.Work.Left || docked.Right > monitorInfo.Work.Right)
+                throw new Exception("Docked keyboard must remain inside the monitor work area above the taskbar");
+            panelVm.FloatingCommand.Execute(null);
+            panel.UpdateLayout();
+            if (Math.Abs(panel.Left - floatingBefore.Left) > 1 || Math.Abs(panel.Top - floatingBefore.Top) > 1 ||
+                Math.Abs(panel.ActualWidth - floatingBefore.Width) > 1 || Math.Abs(panel.ActualHeight - floatingBefore.Height) > 1)
+                throw new Exception("Dock/float round trip lost floating bounds");
+            Console.WriteLine("PASS dock above taskbar / floating round trip");
             var expected = new System.Windows.Rect(panel.Left, panel.Top, panel.ActualWidth, panel.ActualHeight);
             panel.Close();
             if (panel.IsVisible) throw new Exception("Close must hide the panel");
@@ -50,6 +104,20 @@ internal static class Program
                 restored.PanelWidth != expected.Width || restored.PanelHeight != expected.Height)
                 throw new Exception("Panel bounds not saved: " + System.Text.Json.JsonSerializer.Serialize(restored));
             Console.WriteLine("PASS resized / moved panel bounds persisted");
+            var packets = TextInputService.BuildText("Aع😀\r\n\t");
+            if (System.Runtime.InteropServices.Marshal.SizeOf<NativeMethods.NativeInput>() != 40 || packets.Length != 12 ||
+                packets[0].Scan != 'A' || packets[2].Scan != 'ع' || packets[8].VirtualKey != 13 || packets[10].VirtualKey != 9 ||
+                packets[0].Flags != 4 || packets[1].Flags != 6 || packets.Any(p => p.Type != 1))
+                throw new Exception("Unicode / newline / tab INPUT packets are invalid");
+            Console.WriteLine("PASS Unicode INPUT ABI, Arabic, surrogate pairs and CRLF normalization");
+            var sleepingBrowser = new InputTarget(101, 1, 9, 0, 1);
+            var restoredBrowser = sleepingBrowser with { Focus = 55 };
+            if (!TextInputService.SameDestination(sleepingBrowser, restoredBrowser, false) ||
+                TextInputService.SameDestination(sleepingBrowser, restoredBrowser, true) ||
+                TextInputService.SameDestination(sleepingBrowser, restoredBrowser with { Process = 10 }, false) ||
+                TextInputService.SameDestination(sleepingBrowser, restoredBrowser with { Window = 102 }, false))
+                throw new Exception("Chromium focus restoration must preserve process/window and then pin focus");
+            Console.WriteLine("PASS restored browser focus identity and cross-window refusal");
             var windows = new System.Windows.Window[]
             {
                 new SettingsWindow(vm), new SnippetsWindow(new(store, [], clipboard), clipboard), new AboutWindow()
@@ -76,16 +144,21 @@ internal static class Program
                 using var duplicate = new HotKeyService();
                 if (duplicate.Registered) throw new Exception("Expected hotkey conflict");
                 Console.WriteLine("PASS hotkey registration / conflict reporting");
+                using (var blocker = new HotKeyService("Ctrl+Alt+J"))
+                {
+                    if (!blocker.Registered || first.TryChange("Ctrl+Alt+J") || first.Shortcut != "Ctrl+Alt+K" || !first.Registered)
+                        throw new Exception("Changing to an occupied shortcut must preserve the original");
+                }
+                if (!first.TryChange("Ctrl+Alt+J") || first.Shortcut != "Ctrl+Alt+J") throw new Exception("Shortcut change failed");
+                Console.WriteLine("PASS shortcut change and rollback on conflict");
             }
             using (var released = new HotKeyService())
             {
                 if (!released.Registered) throw new Exception("Hotkey was not released");
                 Console.WriteLine("PASS hotkey released on dispose");
             }
-            panelVm.Text = "123 مرحبًا";
-            if (panelVm.TextDirection != System.Windows.FlowDirection.RightToLeft) throw new Exception("RTL detection");
-            panelVm.Text = "123 Hello مرحبا";
-            if (panelVm.TextDirection != System.Windows.FlowDirection.LeftToRight) throw new Exception("LTR detection");
+            if (TextDirectionHelper.For("123 مرحبًا", InputLanguage.English) != System.Windows.FlowDirection.RightToLeft) throw new Exception("RTL detection");
+            if (TextDirectionHelper.For("123 Hello مرحبا", InputLanguage.Arabic) != System.Windows.FlowDirection.LeftToRight) throw new Exception("LTR detection");
             Console.WriteLine("PASS first strong character direction");
             var fullscreen = new System.Windows.Window
             {

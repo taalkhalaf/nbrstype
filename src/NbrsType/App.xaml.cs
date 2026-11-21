@@ -56,26 +56,26 @@ public partial class App : Application
             var startup = new StartupService();
             try { _settings.StartWithWindows = startup.IsEnabled(); }
             catch (Exception) { warnings.Add("تعذر قراءة حالة التشغيل مع Windows."); }
-            _hotKey = new HotKeyService();
-            _settingsVm = new(_settings, store, startup, _input, _hotKey.Status);
-            _panelVm = new(_input, _clipboard);
+            _hotKey = new HotKeyService(_settings.KeyboardShortcut);
+            _settingsVm = new(_settings, store, startup, _input, _hotKey.Status, _hotKey);
             _snippetsVm = new(store, snippets, _clipboard);
-            _settingsVm.SettingsChanged += UpdateTopmost;
-            _tray = new TrayService();
+            _panelVm = new(_input, new TextInputService(_input), _settingsVm, _snippetsVm.Items);
+            _settingsVm.ManageSnippetsRequested += () => RunSafely(() => ShowAuxiliary(() => new SnippetsWindow(_snippetsVm, _clipboard)));
+            _settingsVm.SettingsChanged += () => _tray?.SetShortcut(_settings.KeyboardShortcut);
+            _tray = new TrayService(); _tray.SetShortcut(_settings.KeyboardShortcut);
             _tray.ToggleRequested += () => RunSafely(ToggleAsync);
             _tray.PanelRequested += () => RunSafely(ShowPanel);
-            _tray.SnippetsRequested += () => RunSafely(() => ShowAuxiliary(() => new SnippetsWindow(_snippetsVm, _clipboard)));
             _tray.SettingsRequested += () => RunSafely(() => ShowAuxiliary(() => new SettingsWindow(_settingsVm)));
             _tray.AboutRequested += () => RunSafely(() => ShowAuxiliary(() => new AboutWindow()));
             _tray.ExitRequested += () => Shutdown();
             _hotKey.Pressed += () => RunSafely(ShowPanel);
             _input.StateChanged += () =>
             {
-                _tray.SetLanguage(KeyboardLayoutPolicy.Label(_input.CurrentLayout)); UpdateTopmost();
+                _tray.SetLanguage(KeyboardLayoutPolicy.Label(_input.CurrentLayout)); _panel?.RefreshEnvironment();
             };
             _input.Observe();
             _poll = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(300) };
-            _poll.Tick += (_, _) => _input.Observe(); _poll.Start();
+            _poll.Tick += (_, _) => { _input.Observe(); _panel?.RefreshEnvironment(); }; _poll.Start();
             if (!_hotKey.Registered) warnings.Add(_hotKey.Status);
             if (warnings.Count > 0) Report(string.Join(Environment.NewLine, warnings));
         }
@@ -100,14 +100,11 @@ public partial class App : Application
         if (_input.IsFullScreen) return;
         if (_panel is null)
         {
-            _panel = new PanelWindow(_settings, _settingsVm, _panelVm, _clipboard);
+            _panel = new PanelWindow(_settings, _settingsVm, _panelVm, _input);
             _panel.SnippetsRequested += () => RunSafely(() => ShowAuxiliary(() => new SnippetsWindow(_snippetsVm, _clipboard)));
             _panel.SettingsRequested += () => RunSafely(() => ShowAuxiliary(() => new SettingsWindow(_settingsVm)));
-            _panel.AboutRequested += () => RunSafely(() => ShowAuxiliary(() => new AboutWindow()));
         }
-        UpdateTopmost(); _panel.Show();
-        if (_panel.WindowState == WindowState.Minimized) _panel.WindowState = WindowState.Normal;
-        _panel.Activate();
+        _panel.ShowKeyboard();
     }
 
     private void ShowAuxiliary<T>(Func<T> create) where T : Window
@@ -115,17 +112,12 @@ public partial class App : Application
         if (!_windows.TryGetValue(typeof(T), out var window))
         {
             window = create(); _windows[typeof(T)] = window;
-            if (_panel is { IsVisible: true }) window.Owner = _panel;
             window.Closed += (_, _) => _windows.Remove(typeof(T));
         }
         window.Show();
+        window.Topmost = _panel is { IsVisible: true, Topmost: true };
         if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal;
         window.Activate();
-    }
-
-    private void UpdateTopmost()
-    {
-        if (_panel is not null) _panel.Topmost = _settings.AlwaysOnTop && !_input.IsFullScreen;
     }
 
     private void Report(string message)

@@ -1,6 +1,12 @@
 using System.ComponentModel;
+using System.Runtime.InteropServices;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Threading;
 using NbrsType.Core;
+using NbrsType.Interop;
 using NbrsType.Services;
 using NbrsType.ViewModels;
 
@@ -8,81 +14,178 @@ namespace NbrsType.Views;
 
 public partial class PanelWindow : Window
 {
-    internal event Action? SnippetsRequested, SettingsRequested, AboutRequested;
+    internal event Action? SnippetsRequested, SettingsRequested;
     private readonly AppSettings _settings;
     private readonly SettingsViewModel _settingsVm;
-    private readonly ClipboardService _clipboard;
     private readonly PanelViewModel _viewModel;
+    private readonly InputLanguageService _input;
     private readonly DispatcherTimer _boundsTimer;
-    private bool _allowClose;
+    private HwndSource? _source;
+    private bool _allowClose, _requestedVisible, _applyingPlacement, _wasFloating, _restoreFloatingBounds = true;
+    private double _lastScale;
 
-    internal PanelWindow(AppSettings settings, SettingsViewModel settingsVm, PanelViewModel viewModel, ClipboardService clipboard)
+    internal PanelWindow(AppSettings settings, SettingsViewModel settingsVm, PanelViewModel viewModel, InputLanguageService input)
     {
         InitializeComponent(); WindowAppearance.Apply(this);
-        _settings = settings; _settingsVm = settingsVm; _clipboard = clipboard; _viewModel = viewModel;
-        DataContext = viewModel;
-        settings.Normalize();
-        Width = Math.Min(settings.PanelWidth, SystemParameters.VirtualScreenWidth);
-        Height = Math.Min(settings.PanelHeight, SystemParameters.VirtualScreenHeight);
-        Left = settings.PanelLeft; Top = settings.PanelTop;
-        // Keep the title bar reachable after monitor removal or a resolution change.
-        var reachable = System.Windows.Forms.Screen.AllScreens.Any(screen =>
-        {
-            var dpi = System.Windows.Media.VisualTreeHelper.GetDpi(this);
-            var area = screen.WorkingArea;
-            return Left >= area.Left / dpi.DpiScaleX && Left + 80 <= area.Right / dpi.DpiScaleX &&
-                   Top >= area.Top / dpi.DpiScaleY && Top + 40 <= area.Bottom / dpi.DpiScaleY;
-        });
-        if (!reachable) { Left = SystemParameters.WorkArea.Left + 40; Top = SystemParameters.WorkArea.Top + 40; }
+        _settings = settings; _settingsVm = settingsVm; _viewModel = viewModel; _input = input;
+        DataContext = viewModel; settings.Normalize(); _wasFloating = settings.KeyboardFloating; _lastScale = settings.KeyboardScale;
         _boundsTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
-        _boundsTimer.Tick += (_, _) => { _boundsTimer.Stop(); SaveBounds(); };
+        _boundsTimer.Tick += (_, _) => { _boundsTimer.Stop(); SaveFloatingBounds(); };
+        SourceInitialized += InitializeNativeWindow;
         LocationChanged += QueueBoundsSave; SizeChanged += QueueBoundsSave;
         Closing += OnClosing;
-        IsVisibleChanged += (_, _) => { if (IsVisible) Dispatcher.BeginInvoke(new Action(() => Editor.Focus())); };
+        _viewModel.KeysChanged += RenderKeys;
+        _settingsVm.SettingsChanged += SettingsChanged;
+        RenderKeys();
     }
 
-    private void QueueBoundsSave(object? sender, EventArgs args)
+    private void InitializeNativeWindow(object? sender, EventArgs e)
     {
-        if (!IsLoaded || WindowState != WindowState.Normal) return;
-        _boundsTimer.Stop(); _boundsTimer.Start();
+        var hwnd = new WindowInteropHelper(this).Handle;
+        _viewModel.AttachWindow(hwnd);
+        NativeMethods.SetWindowLongPtr(hwnd, -20, NativeMethods.GetWindowLongPtr(hwnd, -20) | 0x08000000);
+        _source = HwndSource.FromHwnd(hwnd); _source?.AddHook(WndProc);
+        ApplyPlacement();
     }
 
-    private void SaveBounds()
+    private nint WndProc(nint hwnd, int message, nint wParam, nint lParam, ref bool handled)
     {
-        if (!IsLoaded) return;
-        var bounds = WindowState == WindowState.Normal ? new Rect(Left, Top, ActualWidth, ActualHeight) : RestoreBounds;
-        if (bounds.IsEmpty) return;
-        _settings.PanelLeft = bounds.Left; _settings.PanelTop = bounds.Top;
-        _settings.PanelWidth = bounds.Width; _settings.PanelHeight = bounds.Height;
-        if (!_settingsVm.Save()) _viewModel.Status = "تعذر حفظ موضع اللوحة وحجمها.";
+        if (message == 0x0006 && ((long)wParam & 0xffff) != 0 && lParam != 0)
+            _input.RememberExternalWindow(lParam);
+        if (message is NativeMethods.WmMouseActivate or NativeMethods.WmPointerActivate)
+        { handled = true; return 3; } // MA_NOACTIVATE / PA_NOACTIVATE: deliver click without activating.
+        if (message is 0x007e or 0x001a or 0x02e0)
+            Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(ApplyPlacement));
+        return 0;
     }
 
-    private void OnClosing(object? sender, CancelEventArgs args)
+    internal void ShowKeyboard() { _requestedVisible = true; _input.Observe(); RefreshEnvironment(); }
+    internal void HideKeyboard() { _requestedVisible = false; _boundsTimer.Stop(); SaveFloatingBounds(); Hide(); }
+    internal void RefreshEnvironment()
     {
-        _boundsTimer.Stop(); SaveBounds();
-        if (_allowClose) return;
-        args.Cancel = true; Hide();
+        if (_input.IsFullScreen)
+        {
+            Topmost = false;
+            if (IsVisible) { SaveFloatingBounds(); Hide(); }
+            return;
+        }
+        Topmost = _settings.KeepKeyboardVisible;
+        if (_requestedVisible && !IsVisible) { ApplyPlacement(); Show(); ApplyPlacement(); }
+        if (_requestedVisible && !_settings.KeyboardFloating) ApplyPlacement();
     }
 
-    private async void Paste_Click(object sender, RoutedEventArgs args)
+    private void SettingsChanged()
     {
+        if (_wasFloating && !_settings.KeyboardFloating) SaveFloatingBounds(true);
+        if (!_wasFloating && _settings.KeyboardFloating) _restoreFloatingBounds = true;
+        if (_settings.KeyboardFloating && IsVisible && Math.Abs(_lastScale - _settings.KeyboardScale) > 0.001)
+        {
+            var ratio = _settings.KeyboardScale / _lastScale;
+            Width = Math.Max(MinWidth, ActualWidth * ratio); Height = Math.Max(MinHeight, ActualHeight * ratio);
+        }
+        _lastScale = _settings.KeyboardScale;
+        _wasFloating = _settings.KeyboardFloating;
+        ApplyPlacement(); RenderKeys(); RefreshEnvironment();
+    }
+
+    private void ApplyPlacement()
+    {
+        if (_applyingPlacement) return;
+        _applyingPlacement = true;
         try
         {
-            var text = await _clipboard.ReadAsync();
-            Editor.SelectedText = text; Editor.CaretIndex = Editor.SelectionStart + text.Length;
-            Editor.Focus(); _viewModel.Status = text.Length == 0 ? "لا يوجد نص في الحافظة." : "لُصق النص في اللوحة.";
+            ResizeMode = _settings.KeyboardFloating ? ResizeMode.CanResizeWithGrip : ResizeMode.NoResize;
+            var hwnd = new WindowInteropHelper(this).Handle;
+            if (_settings.KeyboardFloating)
+            {
+                if (!IsVisible || _restoreFloatingBounds)
+                {
+                    Width = Math.Max(MinWidth, _settings.PanelWidth);
+                    Height = Math.Max(MinHeight, _settings.PanelHeight);
+                    Left = _settings.PanelLeft; Top = _settings.PanelTop;
+                    var work = SystemParameters.WorkArea;
+                    if (!System.Windows.Forms.Screen.AllScreens.Any(s =>
+                        s.WorkingArea.Contains((int)Left, (int)Top))) { Left = work.Left + 40; Top = work.Top + 40; }
+                    _restoreFloatingBounds = false;
+                }
+                return;
+            }
+            if (hwnd == 0) return;
+            var monitor = NativeMethods.MonitorFromWindow(_input.LastTarget?.Window ?? hwnd, 2);
+            var info = new NativeMethods.MonitorInfo { Size = Marshal.SizeOf<NativeMethods.MonitorInfo>() };
+            if (!NativeMethods.GetMonitorInfo(monitor, ref info)) return;
+            var scale = Math.Max(96u, NativeMethods.GetDpiForWindow(hwnd)) / 96d;
+            var area = info.Work;
+            var width = (int)Math.Min(area.Right - area.Left, Math.Min((area.Right - area.Left) * 0.96, 1200 * scale));
+            var height = (int)Math.Min(area.Bottom - area.Top, Math.Max(MinHeight * scale,
+                Math.Min((area.Bottom - area.Top) * 0.48, 370 * _settings.KeyboardScale * scale)));
+            var x = area.Left + ((area.Right - area.Left) - width) / 2;
+            var y = area.Bottom - height;
+            if (!NativeMethods.GetWindowRect(hwnd, out var current) || current.Left != x || current.Top != y ||
+                current.Right - current.Left != width || current.Bottom - current.Top != height)
+                NativeMethods.SetWindowPos(hwnd, 0, x, y, width, height, 0x0010 | 0x0004);
         }
-        catch (Exception) { _viewModel.Status = "تعذر قراءة الحافظة. أعد المحاولة."; }
+        finally { _applyingPlacement = false; }
     }
 
-    internal void CloseForExit() { _allowClose = true; Close(); }
-
-    private void Menu_Click(object sender, RoutedEventArgs args)
+    private void RenderKeys()
     {
-        if (sender is System.Windows.Controls.Button { ContextMenu: { } menu } button)
-        { menu.PlacementTarget = button; menu.IsOpen = true; }
+        RenderRow(NumbersHost, KeyboardLayout.Numbers);
+        NumbersHost.Visibility = _settings.ShowNumberRow ? Visibility.Visible : Visibility.Collapsed;
+        NumbersHeight.Height = _settings.ShowNumberRow ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
+        RowsHost.Children.Clear(); RowsHost.RowDefinitions.Clear();
+        foreach (var row in _viewModel.Rows)
+        {
+            var grid = new Grid(); Grid.SetRow(grid, RowsHost.RowDefinitions.Count);
+            RowsHost.RowDefinitions.Add(new RowDefinition()); RenderRow(grid, row.Keys); RowsHost.Children.Add(grid);
+        }
     }
-    private void Snippets_Click(object sender, RoutedEventArgs args) => SnippetsRequested?.Invoke();
-    private void Settings_Click(object sender, RoutedEventArgs args) => SettingsRequested?.Invoke();
-    private void About_Click(object sender, RoutedEventArgs args) => AboutRequested?.Invoke();
+
+    private void RenderRow(Grid grid, IReadOnlyList<KeyboardKey> keys)
+    {
+        grid.Children.Clear(); grid.ColumnDefinitions.Clear();
+        foreach (var key in keys)
+        {
+            var button = new Button { Content = key.Label, Tag = key, Style = (Style)FindResource("Key") };
+            AutomationProperties.SetName(button, key.Action == KeyAction.Text ? key.Label : key.Action.ToString());
+            AutomationProperties.SetAutomationId(button, key.Id);
+            button.Click += Key_Click;
+            Grid.SetColumn(button, grid.ColumnDefinitions.Count);
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(key.Units, GridUnitType.Star) });
+            grid.Children.Add(button);
+        }
+    }
+
+    private async void Key_Click(object sender, RoutedEventArgs e)
+    { if (sender is Button { Tag: KeyboardKey key }) await PressSafelyAsync(key); }
+    private async Task PressSafelyAsync(KeyboardKey key)
+    { try { await _viewModel.PressAsync(key); } catch (Exception) { _viewModel.Status = "تعذر إرسال المفتاح؛ أعد تحديد حقل الكتابة."; } }
+    private async void Space_Click(object sender, RoutedEventArgs e) => await PressSafelyAsync(new("space", "Space", " "));
+    private async void InsertSnippet_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { DataContext: Snippet snippet }) return;
+        try { await _viewModel.InsertSnippetAsync(snippet); }
+        catch (Exception) { _viewModel.Status = "تعذر إدراج العبارة؛ أعد تحديد حقل الكتابة."; }
+    }
+    private void DragHeader_MouseDown(object sender, MouseButtonEventArgs e)
+    { if (_settings.KeyboardFloating && e.LeftButton == MouseButtonState.Pressed) DragMove(); }
+    private void Hide_Click(object sender, RoutedEventArgs e) => HideKeyboard();
+    private void Settings_Click(object sender, RoutedEventArgs e) => SettingsRequested?.Invoke();
+    private void ManageSnippets_Click(object sender, RoutedEventArgs e) => SnippetsRequested?.Invoke();
+    private void QueueBoundsSave(object? sender, EventArgs e)
+    { if (!IsLoaded || _applyingPlacement || !_settings.KeyboardFloating) return; _boundsTimer.Stop(); _boundsTimer.Start(); }
+
+    private void SaveFloatingBounds(bool force = false)
+    {
+        if (!IsLoaded || (!_settings.KeyboardFloating && !force) || WindowState != WindowState.Normal) return;
+        _settings.PanelLeft = Left; _settings.PanelTop = Top; _settings.PanelWidth = ActualWidth; _settings.PanelHeight = ActualHeight;
+        if (!_settingsVm.Save()) _viewModel.Status = "تعذر حفظ موضع اللوحة وحجمها.";
+    }
+    private void OnClosing(object? sender, CancelEventArgs e)
+    {
+        if (!_allowClose) { e.Cancel = true; HideKeyboard(); return; }
+        _boundsTimer.Stop(); SaveFloatingBounds(); _source?.RemoveHook(WndProc);
+        _viewModel.KeysChanged -= RenderKeys; _settingsVm.SettingsChanged -= SettingsChanged;
+    }
+    internal void CloseForExit() { _allowClose = true; Close(); }
 }

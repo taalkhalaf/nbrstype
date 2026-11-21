@@ -17,6 +17,18 @@ internal sealed class InputLanguageService
     public nint CurrentLayout { get; private set; }
     public bool IsFullScreen { get; private set; }
     public event Action? StateChanged;
+    internal InputTarget? LastTarget => IsValid(_lastTarget) ? _lastTarget : null;
+    internal void RememberExternalWindow(nint window)
+    {
+        var target = Capture(window);
+        if (IsValid(target)) _lastTarget = target;
+    }
+
+    internal InputTarget? ActiveExternalTarget()
+    {
+        var target = Capture(NativeMethods.GetForegroundWindow());
+        return IsValid(target) && !IsFullScreenWindow(target!.Window) ? target : null;
+    }
 
     public void Observe()
     {
@@ -42,6 +54,14 @@ internal sealed class InputLanguageService
         var target = Capture(NativeMethods.GetForegroundWindow()) ?? _lastTarget;
         if (!IsValid(target))
             return new(false, "لا توجد نافذة كتابة متاحة. افتح تطبيقًا أو لوحة الكتابة ثم أعد المحاولة.");
+        if (IsShellWindow(NativeMethods.GetForegroundWindow()))
+        {
+            if (!NativeMethods.SetForegroundWindow(target!.Window))
+                return new(false, "تعذر إعادة نافذة الكتابة للمقدمة. انقر الحقل ثم أعد التبديل.");
+            await Task.Delay(30);
+            if (NativeMethods.GetForegroundWindow() != target.Window)
+                return new(false, "تغيّرت النافذة النشطة؛ أُوقف طلب التبديل.");
+        }
 
         var count = NativeMethods.GetKeyboardLayoutList(0, null);
         var layouts = new nint[Math.Max(0, count)];
@@ -83,7 +103,8 @@ internal sealed class InputLanguageService
     {
         if (window == 0 || !NativeMethods.IsWindowVisible(window) || IsShellWindow(window)) return null;
         var thread = NativeMethods.GetWindowThreadProcessId(window, out var process);
-        if (thread == 0) return null;
+        // Keyboard/settings/popups must never replace the external destination.
+        if (thread == 0 || process == Environment.ProcessId) return null;
         var info = new NativeMethods.GuiThreadInfo { Size = Marshal.SizeOf<NativeMethods.GuiThreadInfo>() };
         var focus = NativeMethods.GetGUIThreadInfo(thread, ref info) ? info.Focus : 0;
         var inputThread = focus != 0 ? NativeMethods.GetWindowThreadProcessId(focus, out _) : thread;

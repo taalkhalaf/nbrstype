@@ -12,7 +12,8 @@ internal sealed class TrayService : IDisposable
     private readonly Forms.ContextMenuStrip _menu;
     private Icon? _currentIcon;
     private string? _label;
-    public event Action? ToggleRequested, PanelRequested, SnippetsRequested, SettingsRequested, AboutRequested, ExitRequested;
+    public event Action? ToggleRequested, PanelRequested, SettingsRequested, AboutRequested, ExitRequested;
+    private readonly Forms.ToolStripMenuItem _keyboardItem;
 
     public TrayService()
     {
@@ -22,9 +23,7 @@ internal sealed class TrayService : IDisposable
             BackColor = Color.FromArgb(28, 35, 48), ForeColor = Color.FromArgb(241, 245, 250),
             Font = new Font("Segoe UI", 10), Renderer = new DarkMenuRenderer()
         };
-        Add("تبديل اللغة", () => ToggleRequested?.Invoke());
-        Add("فتح لوحة الكتابة    Ctrl+Alt+K", () => PanelRequested?.Invoke());
-        Add("النصوص المحفوظة", () => SnippetsRequested?.Invoke());
+        _keyboardItem = Add("لوحة المفاتيح    Ctrl+Alt+K", () => PanelRequested?.Invoke());
         Add("الإعدادات", () => SettingsRequested?.Invoke());
         Add("حول التطبيق", () => AboutRequested?.Invoke());
         _menu.Items.Add(new Forms.ToolStripSeparator());
@@ -35,10 +34,13 @@ internal sealed class TrayService : IDisposable
         _icon.Visible = true;
     }
 
-    private void Add(string text, Action action)
+    public void SetShortcut(string shortcut) => _keyboardItem.Text = "لوحة المفاتيح    " + shortcut;
+
+    private Forms.ToolStripMenuItem Add(string text, Action action)
     {
         var item = new Forms.ToolStripMenuItem(text) { Padding = new Forms.Padding(12, 7, 12, 7) };
         item.Click += (_, _) => action(); _menu.Items.Add(item);
+        return item;
     }
 
     public void SetLanguage(string label)
