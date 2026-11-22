@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>nbrstype paste QA</title>
+<style>
+body{background:#191919;color:#eee;margin:35px auto;width:min(90%,900px);font:18px system-ui}
+input,textarea{width:100%;box-sizing:border-box;margin:8px 0 16px;font:18px system-ui;padding:8px}
+button{margin:0 6px 12px 0;padding:8px} output{display:block;white-space:pre-wrap}
+</style>
+<h1>nbrstype paste QA</h1>
+<output id="result">Paste 0 · Enter 0 · Submit 0</output>
+<form id="form">
+  <label>Search field <input id="query" type="search" value="before SELECT after"></label>
+  <button type="button" id="select">Select the word SELECT</button>
+  <button type="button" id="caret">Put cursor after “before ”</button>
+  <button type="submit">Search</button>
+</form>
+<label>Multiline field <textarea id="editor" rows="4"></textarea></label>
+<script>
+const form = document.querySelector('#form'), query = document.querySelector('#query');
+const editor = document.querySelector('#editor'), result = document.querySelector('#result');
+let paste = 0, enter = 0, submit = 0;
+const fixture = 'QA first\nسطر ثانٍ 😀';
+function show() {
+  const match = editor.value === fixture || editor.value === ('العربية ' + 'English 😀 ').repeat(1200) + '\nQA end' ||
+    ['', ' '].some(separator => query.value === 'before ' + fixture.replaceAll('\n', separator) + ' after' ||
+      query.value === 'before ' + fixture.replaceAll('\n', separator) + 'SELECT after');
+  result.textContent = `Paste ${paste} · Enter ${enter} · Submit ${submit} · Exact match ${match ? 'yes' : 'no'} · Search length ${query.value.length} · Editor length ${editor.value.length}`;
+}
+document.querySelector('#select').onclick = () => { query.focus(); query.setSelectionRange(7, 13); };
+document.querySelector('#caret').onclick = () => { query.focus(); query.setSelectionRange(7, 7); };
+document.addEventListener('input', show);
+document.addEventListener('paste', () => { paste++; setTimeout(show, 0); });
+document.addEventListener('keydown', event => { if (event.key === 'Enter') { enter++; show(); } });
+form.addEventListener('submit', event => { event.preventDefault(); submit++; show(); });
+</script>
+</html>

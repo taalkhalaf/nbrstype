@@ -10,33 +10,35 @@
             <Setter Property="Focusable" Value="False" /><Setter Property="IsTabStop" Value="False" />
             <Setter Property="Margin" Value="3" /><Setter Property="Padding" Value="5,2" />
             <Setter Property="FontSize" Value="23" /><Setter Property="MinHeight" Value="30" />
-            <Setter Property="Background" Value="#26313E" /><Setter Property="BorderBrush" Value="#39495C" />
+            <Setter Property="Background" Value="#2A2A2A" /><Setter Property="BorderBrush" Value="#404040" />
         </Style>
         <Style x:Key="Tool" TargetType="Button" BasedOn="{StaticResource Key}">
             <Setter Property="FontSize" Value="14" /><Setter Property="Padding" Value="12,6" />
         </Style>
     </Window.Resources>
-    <Border Background="#111923" BorderBrush="#405366" BorderThickness="1" CornerRadius="13" Padding="10,5,10,8">
+    <Border Background="#171717" BorderBrush="#4D4D4D" BorderThickness="1" CornerRadius="13" Padding="10,5,10,8">
         <Grid>
             <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="0.27*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
             <Grid Margin="3,0,3,4">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center" MouseLeftButtonDown="DragHeader_MouseDown" Background="Transparent">
-                    <TextBlock Text="nbrstype" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource Accent}" Margin="8,0,12,0" />
+                    <Image Source="/nbrstype;component/Assets/brand-64.png" Width="30" Height="30" Margin="4,0,8,0" />
+                    <TextBlock Text="nbrstype" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource Accent}" Margin="0,0,12,0" />
                     <TextBlock Text="لوحة المفاتيح" FontSize="12" Foreground="{StaticResource Muted}" VerticalAlignment="Center" />
                 </StackPanel>
                 <StackPanel Grid.Column="1" Orientation="Horizontal">
                     <Button Content="▤  النصوص" Command="{Binding SnippetsCommand}" Style="{StaticResource Tool}" AutomationProperties.Name="النصوص السريعة" />
+                    <Button Content="الحافظة" Click="Clipboard_Click" Style="{StaticResource Tool}" AutomationProperties.Name="سجل حافظة Windows" />
                     <Button Content="⚙" Click="Settings_Click" ToolTip="الإعدادات" Style="{StaticResource Tool}" AutomationProperties.Name="الإعدادات" />
                     <Button Content="▣" Command="{Binding FloatingCommand}" ToolTip="{Binding ModeLabel}" Style="{StaticResource Tool}" AutomationProperties.Name="تبديل الوضع المثبت والعائم" />
-                    <Button Content="⌄  إخفاء" Click="Hide_Click" Style="{StaticResource Tool}" AutomationProperties.Name="إخفاء لوحة المفاتيح" />
+                    <Button Content="⌄  تصغير" Click="Hide_Click" Style="{StaticResource Tool}" AutomationProperties.Name="تصغير اللوحة إلى دائرة" />
                 </StackPanel>
             </Grid>
             <Grid Grid.Row="1">
                 <Grid.RowDefinitions><RowDefinition x:Name="NumbersHeight" Height="*" /><RowDefinition Height="3*" /></Grid.RowDefinitions>
                 <Grid x:Name="NumbersHost" />
                 <Grid Grid.Row="1" x:Name="RowsHost" />
-                <Border Grid.RowSpan="2" Background="#172330" CornerRadius="9" BorderBrush="#405366" BorderThickness="1" Padding="12"
+                <Border Grid.RowSpan="2" Background="#222222" CornerRadius="9" BorderBrush="#4D4D4D" BorderThickness="1" Padding="12"
                         Visibility="{Binding ShowSnippets, Converter={StaticResource BoolVisibility}}">
                     <Grid FlowDirection="RightToLeft">
                         <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
@@ -71,9 +73,14 @@
                 <Button Grid.Column="1" Command="{Binding ToggleCommand}" Style="{StaticResource Key}" FontSize="19" AutomationProperties.Name="تبديل اللغة">
                     <StackPanel Orientation="Horizontal"><TextBlock Text="🌐" FontFamily="Segoe UI Symbol" Margin="0,0,8,0" /><TextBlock Text="{Binding LanguageLabel}" /></StackPanel>
                 </Button>
-                <Button Grid.Column="2" Content="مسافة  /  Space" Click="Space_Click" Style="{StaticResource Key}" Background="#354B58" FontSize="15" AutomationProperties.Name="Space" />
+                <Button Grid.Column="2" Content="مسافة  /  Space" Click="Space_Click" Style="{StaticResource Key}" Background="#3C3C3C" FontSize="15" AutomationProperties.Name="Space" />
             </Grid>
-            <TextBlock Grid.Row="3" Text="{Binding Status}" ToolTip="{Binding Status}" FlowDirection="RightToLeft" Foreground="{StaticResource Muted}" FontSize="11" Margin="6,6,6,0" TextTrimming="CharacterEllipsis" />
+            <DockPanel Grid.Row="3" Margin="6,4,6,0">
+                <Button DockPanel.Dock="Left" Content="استعادة الحافظة" Command="{Binding RestoreClipboardCommand}"
+                        Visibility="{Binding ClipboardRestoreAvailable, Converter={StaticResource BoolVisibility}}" Style="{StaticResource Tool}" />
+                <TextBlock Text="{Binding Status}" ToolTip="{Binding Status}" VerticalAlignment="Center" FlowDirection="RightToLeft"
+                           Foreground="{StaticResource Muted}" FontSize="12" TextTrimming="CharacterEllipsis" />
+            </DockPanel>
         </Grid>
     </Border>
 </Window>

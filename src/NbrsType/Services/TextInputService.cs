@@ -12,9 +12,23 @@ internal sealed class TextInputService(InputLanguageService language)
     internal nint KeyboardWindow { get; set; }
 
     public Task<InputResult> SendTextAsync(string text) => SendAsync(BuildText(text));
-    public Task<InputResult> SendSnippetAsync(string text) => SendAsync(BuildText(text), true);
     public Task<InputResult> SendKeyAsync(ushort virtualKey) => SendAsync(KeyPair(virtualKey));
     internal async Task<bool> PrepareExternalTargetAsync() => await FindDestinationAsync() is not null;
+
+    internal static bool SendChord(ushort modifier, ushort key)
+    {
+        var outer = KeyPair(modifier);
+        var inner = KeyPair(key);
+        NativeMethods.NativeInput[] chord = [outer[0], inner[0], inner[1], outer[1]];
+        var size = Marshal.SizeOf<NativeMethods.NativeInput>();
+        var sent = NativeMethods.SendInput(4, chord, size);
+        if (sent is 1 or 2 or 3)
+        {
+            NativeMethods.NativeInput[] release = sent == 2 ? [inner[1], outer[1]] : [outer[1]];
+            NativeMethods.SendInput((uint)release.Length, release, size);
+        }
+        return sent == 4;
+    }
 
     internal static NativeMethods.NativeInput[] KeyPair(ushort key) =>
         [new() { Type = 1, VirtualKey = key }, new() { Type = 1, VirtualKey = key, Flags = 2 }];
@@ -22,17 +36,16 @@ internal sealed class TextInputService(InputLanguageService language)
     internal static NativeMethods.NativeInput[] BuildText(string text)
     {
         var events = new List<NativeMethods.NativeInput>();
-        foreach (var character in text.Replace("\r\n", "\n").Replace('\r', '\n'))
+        foreach (var character in text)
         {
-            if (character == '\0') continue;
-            if (character is '\n' or '\t') { events.AddRange(KeyPair(character == '\n' ? (ushort)13 : (ushort)9)); continue; }
+            if (char.IsControl(character)) continue;
             events.Add(new() { Type = 1, Scan = character, Flags = 4 });
             events.Add(new() { Type = 1, Scan = character, Flags = 4 | 2 });
         }
         return events.ToArray();
     }
 
-    private async Task<InputTarget?> FindDestinationAsync()
+    internal async Task<InputTarget?> FindDestinationAsync()
     {
         var target = language.ActiveExternalTarget();
         // Taskbar/accessibility clients can explicitly activate WS_EX_NOACTIVATE windows.
@@ -62,10 +75,10 @@ internal sealed class TextInputService(InputLanguageService language)
         return target;
     }
 
-    private static bool ModifiersPressed() => new[] { 0x10, 0x11, 0x12, 0x5b, 0x5c }
+    internal static bool ModifiersPressed() => new[] { 0x10, 0x11, 0x12, 0x5b, 0x5c }
         .Any(key => NativeMethods.GetAsyncKeyState(key) < 0);
 
-    private async Task<InputResult> SendAsync(NativeMethods.NativeInput[] events, bool settleClick = false)
+    private async Task<InputResult> SendAsync(NativeMethods.NativeInput[] events)
     {
         if (_sending) return new(false, "انتظر اكتمال إدراج النص السابق.");
         _sending = true;
@@ -75,9 +88,6 @@ internal sealed class TextInputService(InputLanguageService language)
             var planned = language.ActiveExternalTarget();
             var plannedWasForeground = planned is not null;
             if (planned is null && NativeMethods.GetForegroundWindow() == KeyboardWindow) planned = language.LastTarget;
-            // Finish the pointer/accessibility activation before a multi-character operation.
-            // Remember the intended window across this delay; never follow focus into another app.
-            if (settleClick) await Task.Delay(100);
             var target = await FindDestinationAsync();
             if (target is null) return new(false, "انقر حقل كتابة في تطبيق عادي أولًا، ثم استخدم اللوحة. لا إدخال في نوافذ nbrstype أو ملء الشاشة.");
             if (!SameDestination(planned, target, plannedWasForeground))

@@ -20,7 +20,14 @@ internal static class Program
             { Console.WriteLine("Refused: activate the known QA Notepad/browser field first."); return 1; }
             Console.WriteLine("QA destination: " + processName);
             var language = new InputLanguageService(); language.Observe();
-            var result = new TextInputService(language).SendSnippetAsync("مرحبًا من nbrstype\nHello 0.2.0").GetAwaiter().GetResult();
+            var dispatcher = System.Windows.Threading.Dispatcher.CurrentDispatcher;
+            System.Threading.SynchronizationContext.SetSynchronizationContext(new System.Windows.Threading.DispatcherSynchronizationContext(dispatcher));
+            using var paste = new SnippetPasteService(language, new TextInputService(language));
+            var task = paste.PasteAsync("مرحبًا من nbrstype\nHello 0.3.0");
+            var frame = new System.Windows.Threading.DispatcherFrame();
+            task.GetAwaiter().OnCompleted(() => frame.Continue = false);
+            System.Windows.Threading.Dispatcher.PushFrame(frame);
+            var result = task.GetAwaiter().GetResult();
             Console.WriteLine(result.Message);
             return result.Success ? 0 : 1;
         }
@@ -70,7 +77,7 @@ internal static class Program
             var panelVm = new PanelViewModel(input, new TextInputService(input), vm, new());
             var panel = new PanelWindow(settings, vm, panelVm, input);
             if (panel.FlowDirection != System.Windows.FlowDirection.LeftToRight ||
-                panel.Background is not System.Windows.Media.SolidColorBrush { Color: var color } || color.R != 0x11)
+                panel.Background is not System.Windows.Media.SolidColorBrush { Color: var color } || color.R != 0x17)
                 throw new Exception("Window theme / RTL was not applied");
             panel.Show();
             var panelHandle = new System.Windows.Interop.WindowInteropHelper(panel).Handle;
@@ -95,6 +102,16 @@ internal static class Program
                 throw new Exception("Dock/float round trip lost floating bounds");
             Console.WriteLine("PASS dock above taskbar / floating round trip");
             var expected = new System.Windows.Rect(panel.Left, panel.Top, panel.ActualWidth, panel.ActualHeight);
+            panel.MinimizeToBubble();
+            panel.MinimizeToBubble();
+            if (panel.IsVisible || !panel.BubbleVisible || app.Windows.OfType<KeyboardBubble>().Count() != 1)
+                throw new Exception("Expected exactly one visible bubble");
+            panel.ShowKeyboard();
+            if (!panel.IsVisible || panel.BubbleVisible || !settings.KeyboardFloating)
+                throw new Exception("Bubble restore must reopen the previous mode");
+            var clamp = KeyboardBubble.Clamp(new System.Drawing.Rectangle(-1000, 0, 1000, 750), -1500, 799, 64, 64);
+            if (clamp.X != -1000 || clamp.Y != 686) throw new Exception("Off-screen bubble not constrained");
+            Console.WriteLine("PASS one bubble, restore and monitor geometry");
             panel.Close();
             if (panel.IsVisible) throw new Exception("Close must hide the panel");
             panel.CloseForExit();
@@ -105,11 +122,16 @@ internal static class Program
                 throw new Exception("Panel bounds not saved: " + System.Text.Json.JsonSerializer.Serialize(restored));
             Console.WriteLine("PASS resized / moved panel bounds persisted");
             var packets = TextInputService.BuildText("Aع😀\r\n\t");
-            if (System.Runtime.InteropServices.Marshal.SizeOf<NativeMethods.NativeInput>() != 40 || packets.Length != 12 ||
-                packets[0].Scan != 'A' || packets[2].Scan != 'ع' || packets[8].VirtualKey != 13 || packets[10].VirtualKey != 9 ||
-                packets[0].Flags != 4 || packets[1].Flags != 6 || packets.Any(p => p.Type != 1))
+            if (System.Runtime.InteropServices.Marshal.SizeOf<NativeMethods.NativeInput>() != 40 || packets.Length != 8 ||
+                packets[0].Scan != 'A' || packets[2].Scan != 'ع' ||
+                packets[0].Flags != 4 || packets[1].Flags != 6 || packets.Any(p => p.Type != 1 || p.VirtualKey != 0))
                 throw new Exception("Unicode / newline / tab INPUT packets are invalid");
-            Console.WriteLine("PASS Unicode INPUT ABI, Arabic, surrogate pairs and CRLF normalization");
+            Console.WriteLine("PASS Unicode key path excludes control characters");
+            var chunk = string.Concat(Enumerable.Repeat("العربية English 😀 ", 1000));
+            var saved = chunk + "\nSecond line\t" + chunk;
+            if (System.Text.Encoding.Unicode.GetString(SnippetPasteService.Encode(saved)) != chunk + "\r\nSecond line\t" + chunk + "\0")
+                throw new Exception("Clipboard transport changed the text payload");
+            Console.WriteLine("PASS long Arabic, English, emoji and multiline clipboard payload");
             var sleepingBrowser = new InputTarget(101, 1, 9, 0, 1);
             var restoredBrowser = sleepingBrowser with { Focus = 55 };
             if (!TextInputService.SameDestination(sleepingBrowser, restoredBrowser, false) ||
@@ -126,6 +148,26 @@ internal static class Program
             {
                 window.Show(); window.Close(); Console.WriteLine("PASS " + window.GetType().Name);
             }
+            var ownWindow = new System.Windows.Window { Width = 300, Height = 200 };
+            ownWindow.Show();
+            ownWindow.Activate();
+            var ownHandle = new System.Windows.Interop.WindowInteropHelper(ownWindow).Handle;
+            if (NativeMethods.GetForegroundWindow() == ownHandle)
+            {
+                var withoutTarget = new InputLanguageService();
+                withoutTarget.Observe();
+                withoutTarget.ToggleAsync().GetAwaiter().GetResult();
+                var selected = KeyboardLayoutPolicy.LanguageOf(withoutTarget.CurrentLayout);
+                withoutTarget.Observe();
+                if (selected == InputLanguage.Other || KeyboardLayoutPolicy.LanguageOf(withoutTarget.CurrentLayout) != selected)
+                    throw new Exception("The selected keyboard layout must survive observation without a foreign field");
+                withoutTarget.ToggleAsync().GetAwaiter().GetResult();
+                if (KeyboardLayoutPolicy.LanguageOf(withoutTarget.CurrentLayout) == selected)
+                    throw new Exception("The globe must toggle without a foreign field");
+                Console.WriteLine("PASS keyboard language selection without an external field");
+            }
+            else Console.WriteLine("SKIP keyboard language selection: Windows denied test window activation");
+            ownWindow.Close();
             var testKey = @"Software\nbrstype-tests\" + Guid.NewGuid().ToString("N");
             try
             {

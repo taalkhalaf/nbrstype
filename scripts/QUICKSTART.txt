@@ -1,20 +1,20 @@
-nbrstype 0.2.0 — Windows 10/11 x64
+nbrstype 0.3.0 — Windows 10/11 x64
 
 Extract the entire ZIP into one folder, then run nbrstype.exe.
 Keep the files together. No installer, Administrator privileges or separate .NET runtime is required.
 
-The app starts in the notification area. Left click switches Arabic/English input; right click opens its menu.
+The app starts in the notification area. Single left click switches Arabic/English input. Double-click opens the keyboard. Right-click opens its menu.
 Focus a field in Notepad or your browser, then press Ctrl+Alt+K to show the visual keyboard.
 Click keys to type directly in that field. The globe switches the installed Arabic/English layouts.
 Shift affects one English letter. Backspace, Enter, space, numbers and symbols are supported.
 
-Use the phrases button to insert a saved phrase. Add/edit/delete phrases through Settings > Manage phrases.
-The panel is docked above the Windows taskbar by default. The mode button switches to a movable/resizable floating panel.
-The arrow hides the keyboard. The app stays running until Exit from the notification menu.
+Use the phrases button to paste a saved phrase as one operation. Manage phrases in Settings.
+The panel floats by default for new users. The mode button docks it above the taskbar.
+Minimize turns the panel into a movable circle. Click it to restore the panel. Use the tray menu to hide it completely or exit.
 If you opened Settings, click your target field again before typing.
 
 Settings and phrases: %LOCALAPPDATA%\nbrstype
-Typing does not read or change the clipboard. Saved phrases are unencrypted; do not store sensitive information.
+Typing does not use the clipboard. Phrase paste temporarily uses it and restores supported formats when possible. The clipboard history button uses Windows history. Saved phrases are unencrypted.
 Both Arabic and English keyboard layouts must already be installed in Windows.
 Protected/elevated applications may reject input. Full-screen detection is conservative.
 Browser extensions, middle-click opening, suggestions, autocorrect and voice input are not included.

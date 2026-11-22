@@ -30,75 +30,113 @@ internal sealed class InputLanguageService
         return IsValid(target) && !IsFullScreenWindow(target!.Window) ? target : null;
     }
 
+    private InputLanguage _pending;
+    private InputTarget? _lastAttempt;
+
     public void Observe()
     {
         var foreground = NativeMethods.GetForegroundWindow();
         var target = Capture(foreground);
-        var fullScreen = IsFullScreenWindow(foreground) ||
-                         (target is null && IsValid(_lastTarget) && IsFullScreenWindow(_lastTarget!.Window));
+        var fullScreen = IsFullScreenWindow(foreground);
         if (target is not null) _lastTarget = target;
-        var layout = target is not null ? NativeMethods.GetKeyboardLayout(target.InputThread)
-            : IsValid(_lastTarget) ? NativeMethods.GetKeyboardLayout(_lastTarget!.InputThread)
-            : NativeMethods.GetKeyboardLayout(0);
+        var actual = target is not null ? NativeMethods.GetKeyboardLayout(target.InputThread) : NativeMethods.GetKeyboardLayout(0);
+        if (_pending != InputLanguage.Other)
+        {
+            if (!fullScreen && target is { Focus: not 0 })
+            {
+                if (!_switching && KeyboardLayoutPolicy.LanguageOf(actual) == _pending)
+                {
+                    _pending = InputLanguage.Other;
+                    _lastAttempt = null;
+                }
+                else if (!_switching && target != _lastAttempt)
+                {
+                    var layout = InstalledLayout(_pending);
+                    if (layout != 0)
+                    {
+                        _lastAttempt = target;
+                        Request(target, layout);
+                    }
+                }
+            }
+            if (_pending != InputLanguage.Other) actual = DisplayLayout(_pending);
+        }
+        else if (target is null && IsValid(_lastTarget))
+            actual = NativeMethods.GetKeyboardLayout(_lastTarget!.InputThread);
+        UpdateState(actual, fullScreen);
+    }
+
+    public async Task<SwitchResult> ToggleAsync()
+    {
+        Observe();
+        var desired = KeyboardLayoutPolicy.LanguageOf(CurrentLayout) == InputLanguage.English
+            ? InputLanguage.Arabic : InputLanguage.English;
+        _pending = desired;
+        _lastAttempt = null;
+        UpdateState(DisplayLayout(desired), IsFullScreen);
+        var layout = InstalledLayout(desired);
+        if (layout == 0) return new(false, "تغيّر تخطيط اللوحة. ثبّت تخطيط اللغة المطلوبة من إعدادات Windows لمزامنة الإدخال.");
+        if (_switching) return new(true, "تغيّر تخطيط اللوحة. ستُزامن اللغة عند تنشيط حقل كتابة.");
+
+        var target = ActiveExternalTarget();
+        var foreground = NativeMethods.GetForegroundWindow();
+        if (target is null && IsShellWindow(foreground) && LastTarget is { } previous &&
+            !IsFullScreenWindow(previous.Window) && NativeMethods.SetForegroundWindow(previous.Window))
+        {
+            await Task.Delay(30);
+            var restored = ActiveExternalTarget();
+            if (restored?.Window == previous.Window) target = restored;
+        }
+        if (target is not { Focus: not 0 })
+            return new(true, "تغيّر تخطيط اللوحة. ستُزامن اللغة عند تنشيط حقل كتابة.");
+
+        _lastAttempt = target;
+        _switching = true;
+        try
+        {
+            if (!Request(target, layout))
+                return new(false, "تغيّر تخطيط اللوحة، لكن Windows رفض تغيير لغة النافذة.");
+            for (var attempt = 0; attempt < 6 && _pending == desired; attempt++)
+            {
+                await Task.Delay(45);
+                if (!TextInputService.SameDestination(target, ActiveExternalTarget(), true)) break;
+                var actual = NativeMethods.GetKeyboardLayout(target.InputThread);
+                if (KeyboardLayoutPolicy.LanguageOf(actual) == desired)
+                {
+                    _pending = InputLanguage.Other;
+                    UpdateState(actual, IsFullScreen);
+                    return new(true, "لغة الإدخال: " + KeyboardLayoutPolicy.Label(actual));
+                }
+                if (attempt == 3 && target.Focus != target.Window)
+                    NativeMethods.PostMessage(target.Window, NativeMethods.WmInputLanguageChangeRequest, 0, layout);
+            }
+            return new(true, "تغيّر تخطيط اللوحة. لم يؤكد التطبيق الخارجي مزامنة اللغة.");
+        }
+        finally { _switching = false; }
+    }
+
+    private void UpdateState(nint layout, bool fullScreen)
+    {
         if (layout == CurrentLayout && fullScreen == IsFullScreen) return;
         CurrentLayout = layout;
         IsFullScreen = fullScreen;
         StateChanged?.Invoke();
     }
 
-    public async Task<SwitchResult> ToggleAsync()
+    private static nint DisplayLayout(InputLanguage language) => language == InputLanguage.Arabic ? 0x401 : 0x409;
+
+    private static nint InstalledLayout(InputLanguage language)
     {
-        if (_switching) return new(false, "طلب تبديل اللغة قيد التنفيذ.");
-        Observe();
-        if (IsFullScreen) return new(false, "أُوقف الطلب لأن النافذة الحالية تعمل بملء الشاشة.");
-        var target = Capture(NativeMethods.GetForegroundWindow()) ?? _lastTarget;
-        if (!IsValid(target))
-            return new(false, "لا توجد نافذة كتابة متاحة. افتح تطبيقًا أو لوحة الكتابة ثم أعد المحاولة.");
-        if (IsShellWindow(NativeMethods.GetForegroundWindow()))
-        {
-            if (!NativeMethods.SetForegroundWindow(target!.Window))
-                return new(false, "تعذر إعادة نافذة الكتابة للمقدمة. انقر الحقل ثم أعد التبديل.");
-            await Task.Delay(30);
-            if (NativeMethods.GetForegroundWindow() != target.Window)
-                return new(false, "تغيّرت النافذة النشطة؛ أُوقف طلب التبديل.");
-        }
-
         var count = NativeMethods.GetKeyboardLayoutList(0, null);
-        var layouts = new nint[Math.Max(0, count)];
-        var actual = NativeMethods.GetKeyboardLayoutList(layouts.Length, layouts);
-        var installed = layouts.Take(Math.Max(0, actual)).ToArray();
-        // Both languages must already be installed; never LoadKeyboardLayout or change OS settings.
-        if (!installed.Any(l => KeyboardLayoutPolicy.LanguageOf(l) == InputLanguage.Arabic) ||
-            !installed.Any(l => KeyboardLayoutPolicy.LanguageOf(l) == InputLanguage.English))
-            return new(false, "يلزم وجود تخطيط عربي وآخر إنجليزي مثبتين في إعدادات Windows › الوقت واللغة › اللغة والمنطقة. لا يضيف nbrstype تخطيطات تلقائيًا.");
-
-        var current = NativeMethods.GetKeyboardLayout(target!.InputThread);
-        var next = KeyboardLayoutPolicy.SelectNext(current, installed);
-        _switching = true;
-        try
-        {
-            var recipient = target.Focus != 0 ? target.Focus : target.Window;
-            if (!NativeMethods.PostMessage(recipient, NativeMethods.WmInputLanguageChangeRequest, 0, next))
-                return new(false, $"رفض Windows طلب التبديل (الرمز {Marshal.GetLastWin32Error()}). قد تكون النافذة بصلاحيات أعلى.");
-
-            for (var attempt = 0; attempt < 8; attempt++)
-            {
-                await Task.Delay(80);
-                if (!IsValid(target)) return new(false, "أُغلقت النافذة المستهدفة قبل التحقق من التبديل.");
-                if (NativeMethods.GetKeyboardLayout(target.InputThread) == next)
-                {
-                    Observe();
-                    return new(true, $"لغة الإدخال: {KeyboardLayoutPolicy.Label(next)}");
-                }
-                // Some frameworks route language changes through their top-level window.
-                if (attempt == 3 && recipient != target.Window)
-                    NativeMethods.PostMessage(target.Window, NativeMethods.WmInputLanguageChangeRequest, 0, next);
-            }
-            return new(false, "أُرسل طلب التبديل، لكن لم يُؤكَّد تغيير لغة النافذة. قد يرفض التطبيق الطلب أو يدير الإدخال بطريقة خاصة.");
-        }
-        finally { _switching = false; }
+        if (count <= 0) return 0;
+        var layouts = new nint[count];
+        var actual = NativeMethods.GetKeyboardLayoutList(count, layouts);
+        return layouts.Take(actual).FirstOrDefault(layout => KeyboardLayoutPolicy.LanguageOf(layout) == language);
     }
 
+    private static bool Request(InputTarget target, nint layout) =>
+        NativeMethods.PostMessage(target.Focus, NativeMethods.WmInputLanguageChangeRequest, 0, layout) ||
+        (target.Focus != target.Window && NativeMethods.PostMessage(target.Window, NativeMethods.WmInputLanguageChangeRequest, 0, layout));
     private static InputTarget? Capture(nint window)
     {
         if (window == 0 || !NativeMethods.IsWindowVisible(window) || IsShellWindow(window)) return null;

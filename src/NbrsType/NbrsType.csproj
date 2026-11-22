@@ -1,7 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net10.0-windows</TargetFramework>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.17763.0</SupportedOSPlatformVersion>
     <UseWPF>true</UseWPF>
     <UseWindowsForms>true</UseWindowsForms>
     <ImplicitUsings>disable</ImplicitUsings>
@@ -12,4 +13,7 @@
     <ApplicationIcon>Assets/nbrstype.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup><ProjectReference Include="../NbrsType.Core/NbrsType.Core.csproj" /></ItemGroup>
+  <ItemGroup>
+    <Resource Include="Assets/brand-64.png;Assets/brand-128.png" />
+  </ItemGroup>
 </Project>

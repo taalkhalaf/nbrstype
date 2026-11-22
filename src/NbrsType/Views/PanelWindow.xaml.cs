@@ -14,7 +14,7 @@ namespace NbrsType.Views;
 
 public partial class PanelWindow : Window
 {
-    internal event Action? SnippetsRequested, SettingsRequested;
+    internal event Action? SnippetsRequested, SettingsRequested, ClipboardRequested;
     private readonly AppSettings _settings;
     private readonly SettingsViewModel _settingsVm;
     private readonly PanelViewModel _viewModel;
@@ -23,6 +23,8 @@ public partial class PanelWindow : Window
     private HwndSource? _source;
     private bool _allowClose, _requestedVisible, _applyingPlacement, _wasFloating, _restoreFloatingBounds = true;
     private double _lastScale;
+    private KeyboardBubble? _bubble;
+    private bool _minimizedToBubble;
 
     internal PanelWindow(AppSettings settings, SettingsViewModel settingsVm, PanelViewModel viewModel, InputLanguageService input)
     {
@@ -59,14 +61,49 @@ public partial class PanelWindow : Window
         return 0;
     }
 
-    internal void ShowKeyboard() { _requestedVisible = true; _input.Observe(); RefreshEnvironment(); }
-    internal void HideKeyboard() { _requestedVisible = false; _boundsTimer.Stop(); SaveFloatingBounds(); Hide(); }
+    internal void ShowKeyboard()
+    {
+        _minimizedToBubble = false;
+        _bubble?.Hide();
+        _requestedVisible = true;
+        _input.Observe();
+        RefreshEnvironment();
+    }
+
+    internal void HideKeyboard()
+    {
+        _requestedVisible = false;
+        _minimizedToBubble = false;
+        _bubble?.Hide();
+        _boundsTimer.Stop();
+        if (IsVisible) SaveFloatingBounds();
+        Hide();
+    }
+
+    internal void MinimizeToBubble()
+    {
+        _boundsTimer.Stop();
+        if (IsVisible) SaveFloatingBounds();
+        _requestedVisible = true;
+        _minimizedToBubble = true;
+        Hide();
+        RefreshEnvironment();
+    }
+
+    internal bool BubbleVisible => _bubble?.IsVisible == true;
     internal void RefreshEnvironment()
     {
         if (_input.IsFullScreen)
         {
             Topmost = false;
+            _bubble?.Hide();
             if (IsVisible) { SaveFloatingBounds(); Hide(); }
+            return;
+        }
+        if (_requestedVisible && _minimizedToBubble)
+        {
+            _bubble ??= new KeyboardBubble(_settings, () => _settingsVm.Save(), ShowKeyboard);
+            _bubble.Reveal(_input.LastTarget?.Window ?? 0);
             return;
         }
         Topmost = _settings.KeepKeyboardVisible;
@@ -169,7 +206,8 @@ public partial class PanelWindow : Window
     }
     private void DragHeader_MouseDown(object sender, MouseButtonEventArgs e)
     { if (_settings.KeyboardFloating && e.LeftButton == MouseButtonState.Pressed) DragMove(); }
-    private void Hide_Click(object sender, RoutedEventArgs e) => HideKeyboard();
+    private void Hide_Click(object sender, RoutedEventArgs e) => MinimizeToBubble();
+    private void Clipboard_Click(object sender, RoutedEventArgs e) => ClipboardRequested?.Invoke();
     private void Settings_Click(object sender, RoutedEventArgs e) => SettingsRequested?.Invoke();
     private void ManageSnippets_Click(object sender, RoutedEventArgs e) => SnippetsRequested?.Invoke();
     private void QueueBoundsSave(object? sender, EventArgs e)
@@ -185,6 +223,7 @@ public partial class PanelWindow : Window
     {
         if (!_allowClose) { e.Cancel = true; HideKeyboard(); return; }
         _boundsTimer.Stop(); SaveFloatingBounds(); _source?.RemoveHook(WndProc);
+        _bubble?.Close();
         _viewModel.KeysChanged -= RenderKeys; _settingsVm.SettingsChanged -= SettingsChanged;
     }
     internal void CloseForExit() { _allowClose = true; Close(); }

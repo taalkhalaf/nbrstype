@@ -46,16 +46,18 @@ try
         Expect(KeyboardLayout.Create(InputLanguage.Arabic, false, false)[2].Keys.Any(k => k.Text == "لا"));
         Expect(KeyboardLayout.Create(InputLanguage.English, false, true)[0].Keys.Any(k => k.Text == "@"));
     });
-    Check("0.1 settings migrate with keyboard defaults and retain saved data", () =>
+    Check("New profiles float and 0.2 saved docked mode is preserved", () =>
     {
         File.WriteAllText(Path.Combine(root, "legacy.json"), "{\"PanelLeft\":180,\"PanelWidth\":800,\"AlwaysOnTop\":false}");
         var settings = store.Load("legacy.json", () => new AppSettings());
-        Expect(!settings.KeyboardFloating && settings.KeepKeyboardVisible && settings.ShowNumberRow &&
+        Expect(settings.KeyboardFloating && settings.KeepKeyboardVisible && settings.ShowNumberRow &&
             settings.KeyboardScale == 1 && settings.KeyboardShortcut == "Ctrl+Alt+K" && settings.PanelLeft == 180 && settings.PanelWidth == 800);
-        settings.KeyboardFloating = true; settings.KeyboardScale = 1.2; settings.ShowNumberRow = false; settings.KeyboardShortcut = "Ctrl+Alt+J";
+        settings.KeyboardFloating = false; settings.KeyboardScale = 1.2; settings.ShowNumberRow = false; settings.KeyboardShortcut = "Ctrl+Alt+J";
+        settings.BubbleX = -300; settings.BubbleY = 120;
         store.Save("legacy.json", settings);
         var reloaded = new JsonStore(root).Load("legacy.json", () => new AppSettings());
-        Expect(reloaded.KeyboardFloating && reloaded.KeyboardScale == 1.2 && !reloaded.ShowNumberRow && reloaded.KeyboardShortcut == "Ctrl+Alt+J");
+        Expect(!reloaded.KeyboardFloating && reloaded.KeyboardScale == 1.2 && !reloaded.ShowNumberRow &&
+            reloaded.KeyboardShortcut == "Ctrl+Alt+J" && reloaded.BubbleX == -300 && reloaded.BubbleY == 120);
     });
     Check("Settings survive reload", () =>
     {

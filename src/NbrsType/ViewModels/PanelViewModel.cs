@@ -23,19 +23,26 @@ internal sealed class PanelViewModel : ObservableObject
     public RelayCommand SnippetsCommand { get; }
     public RelayCommand FloatingCommand { get; }
     public AsyncCommand ToggleCommand { get; }
+    internal SnippetPasteService Paste { get; }
+    public bool ClipboardRestoreAvailable => Paste.HasLease;
+    public RelayCommand RestoreClipboardCommand { get; }
     internal void AttachWindow(nint window) => _textInput.KeyboardWindow = window;
 
     public PanelViewModel(InputLanguageService input, TextInputService textInput, SettingsViewModel settings,
         ObservableCollection<Snippet> snippets)
     {
         _input = input; _textInput = textInput; _settings = settings; Snippets = snippets;
+        Paste = new(input, textInput);
+        Paste.LeaseChanged += () => Changed(nameof(ClipboardRestoreAvailable));
+        RestoreClipboardCommand = new(() =>
+        {
+            Status = Paste.RestorePrevious() ? "انتهت عملية استعادة الحافظة." : "تعذرت استعادة كل تنسيقات الحافظة.";
+        });
         SymbolsCommand = new(() => { _symbols = !_symbols; _shift = false; RefreshKeys(); });
         SnippetsCommand = new(() => ShowSnippets = !ShowSnippets);
         FloatingCommand = new(() => settings.KeyboardFloating = !settings.KeyboardFloating);
         ToggleCommand = new(async () =>
         {
-            if (!await textInput.PrepareExternalTargetAsync())
-            { Status = "حدد حقل كتابة في التطبيق المطلوب أولًا."; return; }
             var result = await input.ToggleAsync(); Status = result.Message;
             if (result.Success) { _symbols = false; _shift = false; RefreshKeys(); }
         }, _ => Status = "تعذر تبديل اللغة.");
@@ -59,8 +66,8 @@ internal sealed class PanelViewModel : ObservableObject
     public async Task InsertSnippetAsync(Snippet snippet)
     {
         Status = "جارٍ إدراج العبارة في الحقل المحدد…";
-        var result = await _textInput.SendSnippetAsync(snippet.Content);
-        Status = result.Success ? "أُرسلت العبارة إلى حقل الكتابة النشط." : result.Message;
+        var result = await Paste.PasteAsync(snippet.Content);
+        Status = result.Message;
         if (result.Success) ShowSnippets = false;
     }
 

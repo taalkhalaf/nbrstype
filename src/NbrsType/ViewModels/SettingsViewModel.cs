@@ -19,6 +19,44 @@ internal sealed class SettingsViewModel : ObservableObject
     public IReadOnlyList<string> Shortcuts { get; } = ["Ctrl+Alt+K", "Ctrl+Alt+J", "Ctrl+Alt+Space"];
     public event Action? ManageSnippetsRequested;
     public RelayCommand ManageSnippetsCommand => new(() => ManageSnippetsRequested?.Invoke());
+    public event Action? HideRequested, ClipboardRequested;
+    public RelayCommand HideCommand => new(() => HideRequested?.Invoke());
+    public RelayCommand ClipboardCommand => new(() => ClipboardRequested?.Invoke());
+    public RelayCommand IndicatorSettingsCommand => new(OpenIndicatorSettings);
+    public string IndicatorInstructions => OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000)
+        ? "للإخفاء: في إعدادات لوحة المفاتيح المتقدمة، فعّل «استخدام شريط لغة سطح المكتب عندما يكون متاحًا»، ثم اختر «مخفي» من خيارات شريط اللغة. للاستعادة، ألغِ تفعيل شريط لغة سطح المكتب."
+        : "للإخفاء أو الاستعادة: في إعدادات شريط المهام، افتح «تشغيل رموز النظام أو إيقاف تشغيلها» وغيّر «مؤشر الإدخال».";
+    public bool ReplaceWindowsIndicator
+    {
+        get => _settings.ReplaceWindowsIndicator;
+        set
+        {
+            if (value == ReplaceWindowsIndicator) return;
+            if (value)
+            {
+                StartWithWindows = true;
+                if (!StartWithWindows) { Changed(); return; }
+            }
+            _settings.ReplaceWindowsIndicator = value;
+            if (!Save())
+            {
+                _settings.ReplaceWindowsIndicator = !value;
+                Changed();
+                return;
+            }
+            Changed();
+            OpenIndicatorSettings();
+        }
+    }
+
+    private void OpenIndicatorSettings()
+    {
+        var page = OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000)
+            ? "ms-settings:keyboard-advanced" : "ms-settings:taskbar";
+        Status = WindowsSettings.TryOpen(page)
+            ? ReplaceWindowsIndicator ? "التشغيل مع Windows مفعّل. أخفِ مؤشر Windows يدويًا حسب الخطوات." : "يمكنك إعادة مؤشر Windows يدويًا حسب الخطوات."
+            : "تعذر فتح الصفحة. اتبع الخطوات يدويًا من إعدادات Windows.";
+    }
     public string KeyboardShortcut
     {
         get => _settings.KeyboardShortcut;
@@ -41,6 +79,12 @@ internal sealed class SettingsViewModel : ObservableObject
         set
         {
             if (value == StartWithWindows) return;
+            if (!value && ReplaceWindowsIndicator)
+            {
+                Status = "عطّل خيار استبدال مؤشر Windows أولًا.";
+                Changed();
+                return;
+            }
             var previous = _settings.StartWithWindows;
             try
             {

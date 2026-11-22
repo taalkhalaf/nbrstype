@@ -4,7 +4,10 @@ public sealed class AppSettings
 {
     public bool StartWithWindows { get; set; }
     public bool AlwaysOnTop { get; set; }
-    public bool KeyboardFloating { get; set; }
+    public bool KeyboardFloating { get; set; } = true;
+    public bool ReplaceWindowsIndicator { get; set; }
+    public int? BubbleX { get; set; }
+    public int? BubbleY { get; set; }
     public bool ShowNumberRow { get; set; } = true;
     public bool KeepKeyboardVisible { get; set; } = true;
     public double KeyboardScale { get; set; } = 1;
