@@ -2,16 +2,31 @@ using Microsoft.Win32;
 
 namespace NbrsType.Services;
 
-internal sealed class StartupService(string registryKey = @"Software\Microsoft\Windows\CurrentVersion\Run")
+internal sealed class StartupService(string registryKey = StartupService.RunKey)
 {
+    private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     private const string Name = "nbrstype";
     public bool IsEnabled()
     {
         using var key = Registry.CurrentUser.OpenSubKey(registryKey);
-        return string.Equals(key?.GetValue(Name) as string, Command, StringComparison.OrdinalIgnoreCase);
+        var value = key?.GetValue(Name) as string;
+        return registryKey == RunKey ? !string.IsNullOrWhiteSpace(value) :
+            string.Equals(value, Command, StringComparison.OrdinalIgnoreCase);
     }
 
-    private static string Command => "\"" + Environment.ProcessPath + "\"";
+    private string Command
+    {
+        get
+        {
+            if (registryKey == RunKey)
+            {
+                using var install = Registry.CurrentUser.OpenSubKey(@"Software\nbrstype\Installer");
+                if (install?.GetValue("InstallExe") is string executable && System.IO.File.Exists(executable))
+                    return "\"" + executable + "\"";
+            }
+            return "\"" + Environment.ProcessPath + "\"";
+        }
+    }
 
     public void SetEnabled(bool enabled)
     {

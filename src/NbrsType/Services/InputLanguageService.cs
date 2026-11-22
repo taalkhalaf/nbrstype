@@ -6,7 +6,8 @@ using NbrsType.Interop;
 
 namespace NbrsType.Services;
 
-internal sealed record InputTarget(nint Window, uint WindowThread, uint Process, nint Focus, uint InputThread);
+internal sealed record InputTarget(nint Window, uint WindowThread, uint Process, nint Focus, uint InputThread,
+    bool RequiresOriginalFocus = false);
 internal sealed record SwitchResult(bool Success, string Message);
 
 /// <summary>Observes window identities/layouts only. Never reads external field content.</summary>
@@ -139,14 +140,25 @@ internal sealed class InputLanguageService
         (target.Focus != target.Window && NativeMethods.PostMessage(target.Window, NativeMethods.WmInputLanguageChangeRequest, 0, layout));
     private static InputTarget? Capture(nint window)
     {
-        if (window == 0 || !NativeMethods.IsWindowVisible(window) || IsShellWindow(window)) return null;
+        if (window == 0 || !NativeMethods.IsWindowVisible(window)) return null;
+        var windowClass = WindowClass(window);
+        var desktop = windowClass is "Progman" or "WorkerW";
+        if (IsShellClass(windowClass) && !desktop) return null;
         var thread = NativeMethods.GetWindowThreadProcessId(window, out var process);
         // Keyboard/settings/popups must never replace the external destination.
         if (thread == 0 || process == Environment.ProcessId) return null;
         var info = new NativeMethods.GuiThreadInfo { Size = Marshal.SizeOf<NativeMethods.GuiThreadInfo>() };
         var focus = NativeMethods.GetGUIThreadInfo(thread, ref info) ? info.Focus : 0;
+        if (desktop && !IsDesktopRenameEdit(window, process, focus))
+        {
+            // The shell can keep its focused rename editor on a different input thread.
+            if (!NativeMethods.GetGUIThreadInfo(0, ref info) || !IsDesktopRenameEdit(window, process, info.Focus))
+                return null;
+            focus = info.Focus;
+        }
         var inputThread = focus != 0 ? NativeMethods.GetWindowThreadProcessId(focus, out _) : thread;
-        return new(window, thread, process, focus, inputThread == 0 ? thread : inputThread);
+        return new(window, thread, process, focus, inputThread == 0 ? thread : inputThread,
+            desktop || windowClass is "CabinetWClass" or "ExploreWClass");
     }
 
     private static bool IsValid(InputTarget? target) => target is not null &&
@@ -156,15 +168,26 @@ internal sealed class InputLanguageService
         process == target.Process && (target.Focus == 0 ||
         (NativeMethods.IsWindow(target.Focus) && NativeMethods.GetWindowThreadProcessId(target.Focus, out _) == target.InputThread));
 
-    private static bool IsShellWindow(nint hwnd)
+    private static bool IsDesktopRenameEdit(nint desktop, uint process, nint focus) =>
+        focus != 0 && NativeMethods.IsWindowVisible(focus) && NativeMethods.IsChild(desktop, focus) &&
+        NativeMethods.GetWindowThreadProcessId(focus, out var focusProcess) != 0 && focusProcess == process &&
+        WindowClass(focus).Equals("Edit", StringComparison.OrdinalIgnoreCase) &&
+        ((long)NativeMethods.GetWindowLongPtr(focus, -16) & 0x08000800) == 0; // WS_DISABLED / ES_READONLY
+
+    private static string WindowClass(nint hwnd)
     {
         var name = new StringBuilder(128);
         NativeMethods.GetClassName(hwnd, name, name.Capacity);
-        return name.ToString() is "Shell_TrayWnd" or "Shell_SecondaryTrayWnd" or "NotifyIconOverflowWindow"
+        return name.ToString();
+    }
+
+    private static bool IsShellWindow(nint hwnd) => IsShellClass(WindowClass(hwnd));
+
+    private static bool IsShellClass(string name) =>
+        name is "Shell_TrayWnd" or "Shell_SecondaryTrayWnd" or "NotifyIconOverflowWindow"
             or "TopLevelWindowForOverflowXamlIsland" or "Progman" or "WorkerW" or "#32768"
             or "tooltips_class32" or "XamlExplorerHostIslandWindow" or "ControlCenterWindow"
             or "TaskListThumbnailWnd";
-    }
 
     internal static bool IsFullScreenWindow(nint window)
     {

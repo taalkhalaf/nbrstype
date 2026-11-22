@@ -54,6 +54,9 @@ internal sealed class TextInputService(InputLanguageService language)
         if (target is null && KeyboardWindow != 0 && NativeMethods.GetForegroundWindow() == KeyboardWindow &&
             language.LastTarget is { } previous && !InputLanguageService.IsFullScreenWindow(previous.Window))
         {
+            // Explorer can commit/cancel a rename on deactivation. Bringing back its window
+            // cannot restore the transient editor and could send keys to the file list instead.
+            if (previous.RequiresOriginalFocus) return null;
             if (NativeMethods.SetForegroundWindow(previous.Window))
             {
                 InputTarget? stable = null;

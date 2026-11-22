@@ -1,6 +1,7 @@
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Text;
+using System.Windows.Threading;
 using NbrsType.Interop;
 using Forms = System.Windows.Forms;
 
@@ -10,14 +11,19 @@ internal sealed class TrayService : IDisposable
 {
     private readonly Forms.NotifyIcon _icon;
     private readonly Forms.ContextMenuStrip _menu;
-    private readonly Forms.Timer _leftClick = new() { Interval = Forms.SystemInformation.DoubleClickTime };
+    private readonly DispatcherTimer _leftClick = new(DispatcherPriority.Background);
+    private readonly Bitmap _brand;
     private Icon? _currentIcon;
     private string? _label;
+    private bool _leftDown;
     public event Action? ToggleRequested, PanelRequested, HideRequested, SettingsRequested, AboutRequested, ExitRequested;
     private readonly Forms.ToolStripMenuItem _keyboardItem;
 
     public TrayService()
     {
+        using (var resource = Application.GetResourceStream(new Uri("/nbrstype;component/Assets/brand-32.png", UriKind.Relative)).Stream)
+        using (var source = new Bitmap(resource))
+            _brand = new Bitmap(source);
         _menu = new Forms.ContextMenuStrip
         {
             RightToLeft = Forms.RightToLeft.Yes, ShowImageMargin = false,
@@ -32,24 +38,37 @@ internal sealed class TrayService : IDisposable
         Add("خروج", () => ExitRequested?.Invoke());
         _icon = new Forms.NotifyIcon { ContextMenuStrip = _menu, Text = "nbrstype" };
         SetLanguage("—");
-        _leftClick.Tick += (_, _) => { _leftClick.Stop(); ToggleRequested?.Invoke(); };
-        _icon.MouseClick += (_, e) =>
-        {
-            if (e.Button != Forms.MouseButtons.Left || e.Clicks != 1) return;
-            if (_leftClick.Enabled) ToggleRequested?.Invoke();
-            _leftClick.Stop();
-            _leftClick.Interval = Forms.SystemInformation.DoubleClickTime;
-            _leftClick.Start();
-        };
-        // NotifyIcon suppresses MouseClick for the second release of a native double click.
-        _icon.MouseDoubleClick += (_, e) =>
-        {
-            if (e.Button != Forms.MouseButtons.Left) return;
-            _leftClick.Stop();
-            PanelRequested?.Invoke();
-        };
-        _menu.Opening += (_, _) => _leftClick.Stop();
+        _leftClick.Tick += (_, _) => CommitSingleClick();
+        // NotifyIcon reports zero clicks on MouseClick/MouseUp in some .NET versions.
+        // The button-down event carries the native single/double distinction.
+        _icon.MouseDown += (_, e) => MouseDown(e.Button, e.Clicks);
+        _icon.MouseUp += (_, e) => MouseUp(e.Button);
         _icon.Visible = true;
+    }
+
+    internal void MouseDown(Forms.MouseButtons button, int clicks)
+    {
+        if (button != Forms.MouseButtons.Left) return;
+        _leftDown = clicks == 1;
+        if (clicks != 2) return;
+        _leftClick.Stop();
+        PanelRequested?.Invoke();
+    }
+
+    internal void MouseUp(Forms.MouseButtons button)
+    {
+        if (button != Forms.MouseButtons.Left || !_leftDown) return;
+        _leftDown = false;
+        CommitSingleClick();
+        _leftClick.Interval = TimeSpan.FromMilliseconds(Forms.SystemInformation.DoubleClickTime);
+        _leftClick.Start();
+    }
+
+    private void CommitSingleClick()
+    {
+        if (!_leftClick.IsEnabled) return;
+        _leftClick.Stop();
+        ToggleRequested?.Invoke();
     }
 
     public void SetShortcut(string shortcut) => _keyboardItem.Text = "لوحة المفاتيح    " + shortcut;
@@ -71,12 +90,13 @@ internal sealed class TrayService : IDisposable
             graphics.SmoothingMode = SmoothingMode.AntiAlias;
             graphics.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
             graphics.Clear(Color.Transparent);
-            using var background = new SolidBrush(Color.FromArgb(40, 40, 40));
-            graphics.FillEllipse(background, 0, 0, 31, 31);
-            using var font = new Font("Segoe UI", label == "ع" ? 24 : 13, System.Drawing.FontStyle.Bold, GraphicsUnit.Pixel);
-            using var foreground = new SolidBrush(Color.FromArgb(238, 238, 238));
+            graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
+            graphics.DrawImage(_brand, new Rectangle(0, 0, 26, 26));
+            graphics.FillRectangle(Brushes.Black, 10, 16, 22, 16);
+            graphics.FillRectangle(Brushes.White, 11, 17, 20, 14);
+            using var font = new Font("Segoe UI", label == "ع" ? 15 : 12, System.Drawing.FontStyle.Bold, GraphicsUnit.Pixel);
             using var format = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
-            graphics.DrawString(label, font, foreground, new RectangleF(0, -1, 32, 32), format);
+            graphics.DrawString(label, font, Brushes.Black, new RectangleF(11, 15, 20, 17), format);
         }
         var nativeIcon = bitmap.GetHicon();
         Icon replacement;
@@ -95,7 +115,7 @@ internal sealed class TrayService : IDisposable
 
     public void Dispose()
     {
-        _leftClick.Dispose(); _icon.Visible = false; _icon.Dispose(); _menu.Dispose(); _currentIcon?.Dispose();
+        _leftClick.Stop(); _icon.Visible = false; _icon.Dispose(); _menu.Dispose(); _currentIcon?.Dispose(); _brand.Dispose();
     }
 
     private sealed class DarkMenuRenderer : Forms.ToolStripProfessionalRenderer

@@ -17,15 +17,12 @@ internal sealed class SettingsViewModel : ObservableObject
     public string HotKeyStatus => _hotKey?.Status ?? _initialHotKeyStatus;
     private readonly string _initialHotKeyStatus;
     public IReadOnlyList<string> Shortcuts { get; } = ["Ctrl+Alt+K", "Ctrl+Alt+J", "Ctrl+Alt+Space"];
-    public event Action? ManageSnippetsRequested;
-    public RelayCommand ManageSnippetsCommand => new(() => ManageSnippetsRequested?.Invoke());
-    public event Action? HideRequested, ClipboardRequested;
+    public event Action? HideRequested;
     public RelayCommand HideCommand => new(() => HideRequested?.Invoke());
-    public RelayCommand ClipboardCommand => new(() => ClipboardRequested?.Invoke());
     public RelayCommand IndicatorSettingsCommand => new(OpenIndicatorSettings);
     public string IndicatorInstructions => OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000)
-        ? "للإخفاء: في إعدادات لوحة المفاتيح المتقدمة، فعّل «استخدام شريط لغة سطح المكتب عندما يكون متاحًا»، ثم اختر «مخفي» من خيارات شريط اللغة. للاستعادة، ألغِ تفعيل شريط لغة سطح المكتب."
-        : "للإخفاء أو الاستعادة: في إعدادات شريط المهام، افتح «تشغيل رموز النظام أو إيقاف تشغيلها» وغيّر «مؤشر الإدخال».";
+        ? "١. افتح إعدادات لوحة المفاتيح المتقدمة من الزر أدناه.\n٢. فعّل «استخدام شريط لغة سطح المكتب عندما يكون متاحًا».\n٣. افتح «خيارات شريط اللغة»، اختر «مخفي» ثم «تطبيق».\nللاستعادة ألغِ «استخدام شريط لغة سطح المكتب». يظهر مؤشر Windows عند توفر أكثر من تخطيط."
+        : "١. افتح إعدادات شريط المهام من الزر أدناه.\n٢. ضمن «منطقة الإعلام»، افتح «تشغيل رموز النظام أو إيقاف تشغيلها».\n٣. أوقف «مؤشر الإدخال» للإخفاء أو شغّله للاستعادة.\nإن ظل المؤشر مخفيًا بعد تشغيله، ألغِ «استخدام شريط لغة سطح المكتب» من إعدادات لوحة المفاتيح المتقدمة.";
     public bool ReplaceWindowsIndicator
     {
         get => _settings.ReplaceWindowsIndicator;
@@ -45,7 +42,8 @@ internal sealed class SettingsViewModel : ObservableObject
                 return;
             }
             Changed();
-            OpenIndicatorSettings();
+            Status = value ? "فُعّل تشغيل nbrstype مع Windows. اتبع الخطوات لإخفاء مؤشر Windows." :
+                "اتبع خطوة الاستعادة لإظهار مؤشر Windows. يمكنك تعديل التشغيل التلقائي من «عام».";
         }
     }
 
@@ -54,7 +52,7 @@ internal sealed class SettingsViewModel : ObservableObject
         var page = OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000)
             ? "ms-settings:keyboard-advanced" : "ms-settings:taskbar";
         Status = WindowsSettings.TryOpen(page)
-            ? ReplaceWindowsIndicator ? "التشغيل مع Windows مفعّل. أخفِ مؤشر Windows يدويًا حسب الخطوات." : "يمكنك إعادة مؤشر Windows يدويًا حسب الخطوات."
+            ? "فُتحت صفحة Windows. اتبع الخطوات أعلاه لتغيير ظهور المؤشر."
             : "تعذر فتح الصفحة. اتبع الخطوات يدويًا من إعدادات Windows.";
     }
     public string KeyboardShortcut
@@ -79,12 +77,6 @@ internal sealed class SettingsViewModel : ObservableObject
         set
         {
             if (value == StartWithWindows) return;
-            if (!value && ReplaceWindowsIndicator)
-            {
-                Status = "عطّل خيار استبدال مؤشر Windows أولًا.";
-                Changed();
-                return;
-            }
             var previous = _settings.StartWithWindows;
             try
             {

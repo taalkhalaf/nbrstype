@@ -1,9 +1,13 @@
 using System.IO;
+using System.Runtime.InteropServices;
+using System.Text;
 using NbrsType.Core;
 using NbrsType.Services;
 using NbrsType.ViewModels;
 using NbrsType.Views;
 using NbrsType.Interop;
+using System.Windows.Threading;
+using MouseButtons = System.Windows.Forms.MouseButtons;
 using InputLanguage = NbrsType.Core.InputLanguage;
 
 internal static class Program
@@ -11,6 +15,8 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        if (args is ["--explorer-qa", "q" or "ا"]) return TypeIntoExplorerFixture(args[1]);
+
         if (args is ["--type-qa-foreground"])
         {
             var foreground = NativeMethods.GetForegroundWindow();
@@ -23,7 +29,7 @@ internal static class Program
             var dispatcher = System.Windows.Threading.Dispatcher.CurrentDispatcher;
             System.Threading.SynchronizationContext.SetSynchronizationContext(new System.Windows.Threading.DispatcherSynchronizationContext(dispatcher));
             using var paste = new SnippetPasteService(language, new TextInputService(language));
-            var task = paste.PasteAsync("مرحبًا من nbrstype\nHello 0.3.0");
+            var task = paste.PasteAsync("مرحبًا من nbrstype\nQA");
             var frame = new System.Windows.Threading.DispatcherFrame();
             task.GetAwaiter().OnCompleted(() => frame.Continue = false);
             System.Windows.Threading.Dispatcher.PushFrame(frame);
@@ -140,14 +146,26 @@ internal static class Program
                 TextInputService.SameDestination(sleepingBrowser, restoredBrowser with { Window = 102 }, false))
                 throw new Exception("Chromium focus restoration must preserve process/window and then pin focus");
             Console.WriteLine("PASS restored browser focus identity and cross-window refusal");
-            var windows = new System.Windows.Window[]
+            var snippetsEditor = new SnippetsViewModel(store, [], clipboard);
+            var settingsWindow = new SettingsWindow(vm, snippetsEditor, () => {});
+            settingsWindow.Show();
+            foreach (var section in Enum.GetValues<SettingsSection>())
             {
-                new SettingsWindow(vm), new SnippetsWindow(new(store, [], clipboard), clipboard), new AboutWindow()
-            };
-            foreach (var window in windows)
-            {
-                window.Show(); window.Close(); Console.WriteLine("PASS " + window.GetType().Name);
+                settingsWindow.Navigate(section);
+                if (!settingsWindow.IsVisible || settingsWindow.CurrentSection != section)
+                    throw new Exception("Settings must reuse the current window for " + section);
             }
+            settingsWindow.Navigate(SettingsSection.Snippets);
+            snippetsEditor.Title = "QA test";
+            snippetsEditor.Content = "before";
+            snippetsEditor.AddCommand.Execute(null);
+            snippetsEditor.Content = "after\nبعد";
+            settingsWindow.Close();
+            var persistedSnippets = store.Load("snippets.json", () => new List<Snippet>());
+            if (persistedSnippets.Single().Content != "after\nبعد")
+                throw new Exception("Closing Settings must commit a pending snippet edit");
+            Console.WriteLine("PASS single settings window / six sections / snippet edit autosave");
+            TestTrayClicks();
             var ownWindow = new System.Windows.Window { Width = 300, Height = 200 };
             ownWindow.Show();
             ownWindow.Activate();
@@ -219,5 +237,66 @@ internal static class Program
         }
         catch (Exception ex) { Console.WriteLine(ex); return 1; }
         finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
+    private static void TestTrayClicks()
+    {
+        var toggles = 0;
+        var opens = 0;
+        using (var tray = new TrayService())
+        {
+            tray.ToggleRequested += () => toggles++;
+            tray.PanelRequested += () => opens++;
+            tray.MouseDown(MouseButtons.Left, 1);
+            tray.MouseUp(MouseButtons.Left);
+            tray.MouseDown(MouseButtons.Left, 2);
+            tray.MouseUp(MouseButtons.Left);
+            WaitForTrayClick();
+            if (toggles != 0 || opens != 1) throw new Exception("Double click must cancel the pending language toggle");
+            tray.MouseDown(MouseButtons.Left, 1);
+            tray.MouseUp(MouseButtons.Left);
+            tray.MouseDown(MouseButtons.Right, 1);
+            tray.MouseUp(MouseButtons.Right);
+            WaitForTrayClick();
+            if (toggles != 1 || opens != 1) throw new Exception("Single click after double click must toggle exactly once");
+        }
+        using (var restarted = new TrayService())
+        {
+            restarted.ToggleRequested += () => toggles++;
+            restarted.MouseDown(MouseButtons.Left, 1);
+            restarted.MouseUp(MouseButtons.Left);
+            WaitForTrayClick();
+            if (toggles != 2) throw new Exception("Single click must work on a new tray instance");
+        }
+        Console.WriteLine("PASS tray single / native double / intervening right / new instance");
+    }
+
+    private static int TypeIntoExplorerFixture(string character)
+    {
+        var service = new InputLanguageService();
+        if (service.ActiveExternalTarget() is not { RequiresOriginalFocus: true, Focus: not 0 } target)
+        { Console.WriteLine("Refused: focus a text field in the Explorer QA window first."); return 1; }
+        var caption = new StringBuilder(150);
+        GetWindowText(target.Window, caption, caption.Capacity);
+        if (!caption.ToString().StartsWith("nbrstype-v040-qa - ", StringComparison.Ordinal))
+        { Console.WriteLine("Refused: open the nbrstype-v040-qa folder before typing."); return 1; }
+        var focusClass = new StringBuilder(100);
+        NativeMethods.GetClassName(target.Focus, focusClass, focusClass.Capacity);
+        var result = new TextInputService(service).SendTextAsync(character).GetAwaiter().GetResult();
+        Console.WriteLine($"Explorer QA focus class: {focusClass}; {result.Message}");
+        return result.Success ? 0 : 1;
+    }
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetWindowText(nint window, StringBuilder caption, int capacity);
+
+    private static void WaitForTrayClick()
+    {
+        var frame = new DispatcherFrame();
+        var timeout = System.Windows.Forms.SystemInformation.DoubleClickTime + 100;
+        var end = new DispatcherTimer(DispatcherPriority.ApplicationIdle) { Interval = TimeSpan.FromMilliseconds(timeout) };
+        end.Tick += (_, _) => { end.Stop(); frame.Continue = false; };
+        end.Start();
+        Dispatcher.PushFrame(frame);
     }
 }

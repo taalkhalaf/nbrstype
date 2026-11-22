@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Windows.Threading;
 using NbrsType.Core;
 using NbrsType.Services;
 
@@ -7,6 +8,9 @@ namespace NbrsType.ViewModels;
 internal sealed class SnippetsViewModel : ObservableObject
 {
     private readonly JsonStore _store;
+    private readonly ClipboardService _clipboard;
+    private readonly DispatcherTimer _autosave = new() { Interval = TimeSpan.FromMilliseconds(450) };
+    private bool _replacing;
     private Snippet? _selected;
     private string _title = "", _content = "", _status = "اختر نصًا ثم اضغط نسخ، أو أضف نصًا جديدًا.";
     public ObservableCollection<Snippet> Items { get; }
@@ -15,52 +19,85 @@ internal sealed class SnippetsViewModel : ObservableObject
         get => _selected;
         set
         {
-            if (!Set(ref _selected, value)) return;
+            if (_replacing || ReferenceEquals(_selected, value)) return;
+            CommitPendingEdit();
+            _selected = value;
             Title = value?.Title ?? ""; Content = value?.Content ?? "";
-            Changed(nameof(EditorHeading)); DeleteCommand.Refresh();
+            NotifySelection();
         }
     }
     public string EditorHeading => Selected is null ? "نص جديد" : "تعديل النص";
-    public string Title { get => _title; set { if (Set(ref _title, value)) Changed(nameof(TitleDirection)); } }
-    public string Content { get => _content; set { if (Set(ref _content, value)) Changed(nameof(ContentDirection)); } }
+    public Visibility AddVisibility => Selected is null ? Visibility.Visible : Visibility.Collapsed;
+    public string Title { get => _title; set { if (Set(ref _title, value)) { Changed(nameof(TitleDirection)); QueueEdit(); } } }
+    public string Content { get => _content; set { if (Set(ref _content, value)) { Changed(nameof(ContentDirection)); QueueEdit(); } } }
     public FlowDirection TitleDirection => TextDirectionHelper.For(Title, InputLanguage.Arabic);
     public FlowDirection ContentDirection => TextDirectionHelper.For(Content, InputLanguage.Arabic);
     public string Status { get => _status; private set => Set(ref _status, value); }
     public RelayCommand NewCommand { get; }
-    public RelayCommand SaveCommand { get; }
+    public RelayCommand AddCommand { get; }
     public RelayCommand DeleteCommand { get; }
-    public AsyncCommand CopyCommand { get; }
 
     public SnippetsViewModel(JsonStore store, List<Snippet> snippets, ClipboardService clipboard)
     {
-        _store = store; Items = new(snippets);
-        NewCommand = new(() => { Selected = null; Title = ""; Content = ""; Status = "اكتب العنوان والنص ثم اضغط حفظ النص."; });
-        SaveCommand = new(Save);
+        _store = store; _clipboard = clipboard; Items = new(snippets);
+        _autosave.Tick += (_, _) => CommitPendingEdit();
+        NewCommand = new(() => { Selected = null; Title = ""; Content = ""; Status = "اكتب العنوان والنص ثم اضغط إضافة النص."; });
+        AddCommand = new(Add);
         DeleteCommand = new(Delete, () => Selected is not null);
-        CopyCommand = new(async () =>
-        {
-            if (Selected is null) { Status = "اختر نصًا محفوظًا أولًا."; return; }
-            await clipboard.CopyAsync(Selected.Content); Status = "نُسخ النص المحفوظ إلى الحافظة.";
-        }, _ => Status = "الحافظة مشغولة. أعد المحاولة.");
     }
 
-    public async Task CopyItemAsync(Snippet item, ClipboardService clipboard)
+    public async Task CopyItemAsync(Snippet item)
     {
-        try { await clipboard.CopyAsync(item.Content); Status = "نُسخ النص المحفوظ إلى الحافظة."; }
+        if (Selected?.Id == item.Id) CommitPendingEdit();
+        try { await _clipboard.CopyAsync(Items.FirstOrDefault(value => value.Id == item.Id)?.Content ?? item.Content); Status = "نُسخ النص المحفوظ إلى الحافظة."; }
         catch (Exception) { Status = "الحافظة مشغولة. أعد المحاولة."; }
     }
 
-    private void Save()
+    private void Add()
     {
         if (string.IsNullOrWhiteSpace(Title) || string.IsNullOrWhiteSpace(Content))
         { Status = "أدخل عنوانًا ونصًا غير فارغين."; return; }
-        var item = new Snippet(Selected?.Id ?? Guid.NewGuid(), Title.Trim(), Content, DateTimeOffset.UtcNow);
+        if (Selected is not null) return;
+        var item = new Snippet(Guid.NewGuid(), Title.Trim(), Content, DateTimeOffset.UtcNow);
         var snapshot = Items.ToList();
-        var index = Selected is null ? -1 : snapshot.FindIndex(s => s.Id == Selected.Id);
-        if (index < 0) snapshot.Add(item); else snapshot[index] = item;
+        snapshot.Add(item);
         if (!Persist(snapshot)) return;
-        if (index < 0) Items.Add(item); else Items[index] = item;
+        Items.Add(item);
         Selected = item; Status = "حُفظ النص محليًا.";
+    }
+
+    private void QueueEdit()
+    {
+        _autosave.Stop();
+        if (Selected is not null) _autosave.Start();
+    }
+
+    internal void CommitPendingEdit()
+    {
+        _autosave.Stop();
+        if (_selected is not { } selected || (selected.Title == Title.Trim() && selected.Content == Content)) return;
+        if (string.IsNullOrWhiteSpace(Title) || string.IsNullOrWhiteSpace(Content))
+        { Status = "أبقِ العنوان والنص غير فارغين ليُحفظ التعديل."; return; }
+        var index = Items.IndexOf(selected);
+        if (index < 0) return;
+        var replacement = new Snippet(selected.Id, Title.Trim(), Content, DateTimeOffset.UtcNow);
+        var snapshot = Items.ToList();
+        snapshot[index] = replacement;
+        if (!Persist(snapshot)) return;
+        _replacing = true;
+        try
+        {
+            _selected = replacement;
+            Items[index] = replacement;
+            Changed(nameof(Selected));
+        }
+        finally { _replacing = false; }
+        Status = "حُفظ التعديل تلقائيًا.";
+    }
+
+    private void NotifySelection()
+    {
+        Changed(nameof(Selected)); Changed(nameof(EditorHeading)); Changed(nameof(AddVisibility)); DeleteCommand.Refresh();
     }
 
     private void Delete()
@@ -72,7 +109,9 @@ internal sealed class SnippetsViewModel : ObservableObject
         var item = Selected;
         var snapshot = Items.Where(s => s.Id != item.Id).ToList();
         if (!Persist(snapshot)) return;
-        Items.Remove(item); Selected = null; Title = ""; Content = ""; Status = "حُذف النص.";
+        _autosave.Stop();
+        _selected = null;
+        Items.Remove(item); Title = ""; Content = ""; NotifySelection(); Status = "حُذف النص.";
     }
 
     private bool Persist(List<Snippet> snapshot)

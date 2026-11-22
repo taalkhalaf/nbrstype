@@ -5,47 +5,54 @@ using History = Windows.ApplicationModel.DataTransfer.Clipboard;
 
 namespace NbrsType.Views;
 
-internal sealed class ClipboardHistoryWindow : Window
+internal sealed class ClipboardHistoryView : UserControl
 {
     private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 12) };
     private readonly ListBox _items = new();
-    private bool _closed;
+    private int _readVersion;
 
-    internal ClipboardHistoryWindow(Action openNative)
+    internal ClipboardHistoryView(Action openNative)
     {
-        Title = "nbrstype — سجل حافظة Windows";
-        Width = 500;
-        Height = 480;
-        MinWidth = 360;
-        MinHeight = 290;
-        WindowStartupLocation = WindowStartupLocation.CenterScreen;
-        Style = (Style)FindResource(typeof(Window));
-        WindowAppearance.Apply(this);
-        var root = new DockPanel { Margin = new Thickness(20), FlowDirection = FlowDirection.RightToLeft };
-        var footer = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 12, 0, 0) };
+        var root = new DockPanel { Margin = new Thickness(22) };
+        var heading = new StackPanel();
+        heading.Children.Add(new TextBlock { Text = "سجل حافظة Windows", FontSize = 23,
+            FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 12) });
+        var instructions = new TextBlock { Text = "يعرض هذا القسم معاينة من سجل Windows. لاختيار عنصر ولصقه في حقل الكتابة استخدم الواجهة الأصلية. إعدادات Windows تتحكم في تفعيل السجل.", Margin = new Thickness(0, 0, 0, 12) };
+        instructions.SetResourceReference(StyleProperty, "MutedText");
+        heading.Children.Add(instructions);
+        var footer = new WrapPanel { Margin = new Thickness(0, 0, 0, 12) };
+        var preview = new Button { Content = "معاينة السجل" };
         var native = new Button { Content = "فتح واجهة Windows الأصلية" };
         var settings = new Button { Content = "إعدادات Windows", Margin = new Thickness(8, 0, 0, 0) };
-        native.Click += (_, _) => { Close(); openNative(); };
+        preview.Click += async (_, _) => await ReadHistoryAsync();
+        native.Click += (_, _) => openNative();
         settings.Click += (_, _) =>
         {
             if (!WindowsSettings.TryOpen("ms-settings:clipboard"))
                 _status.Text = "افتح الإعدادات ← النظام ← الحافظة.";
         };
+        footer.Children.Add(preview);
         footer.Children.Add(native);
         footer.Children.Add(settings);
+        DockPanel.SetDock(heading, Dock.Top);
         DockPanel.SetDock(_status, Dock.Top);
-        DockPanel.SetDock(footer, Dock.Bottom);
-        root.Children.Add(_status);
+        DockPanel.SetDock(footer, Dock.Top);
+        root.Children.Add(heading);
         root.Children.Add(footer);
+        root.Children.Add(_status);
         root.Children.Add(_items);
         Content = root;
-        _status.Text = "جارٍ قراءة سجل Windows…";
-        Closed += (_, _) => { _closed = true; _items.Items.Clear(); };
-        ContentRendered += async (_, _) => await ReadHistoryAsync();
+        Unloaded += (_, _) =>
+        {
+            _readVersion++; _items.Items.Clear(); _status.Text = "";
+        };
     }
 
-    private async Task ReadHistoryAsync()
+    internal async Task ReadHistoryAsync()
     {
+        var version = ++_readVersion;
+        _items.Items.Clear();
+        _status.Text = "جارٍ قراءة سجل Windows…";
         try
         {
             if (!History.IsHistoryEnabled())
@@ -54,7 +61,7 @@ internal sealed class ClipboardHistoryWindow : Window
                 return;
             }
             var result = await History.GetHistoryItemsAsync();
-            if (_closed) return;
+            if (version != _readVersion) return;
             if (result.Status != ClipboardHistoryItemsResultStatus.Success)
             {
                 _status.Text = "لم يسمح Windows بقراءة السجل هنا. افتح واجهة Windows الأصلية.";
@@ -72,14 +79,14 @@ internal sealed class ClipboardHistoryWindow : Window
                     }
                     catch (Exception) { preview = "تعذرت معاينة هذا العنصر"; }
                 }
-                if (_closed) return;
+                if (version != _readVersion) return;
                 _items.Items.Add(new TextBlock { Text = preview, TextWrapping = TextWrapping.Wrap, MaxHeight = 70 });
             }
             _status.Text = _items.Items.Count == 0 ? "سجل حافظة Windows فارغ." : "معاينة سجل Windows. استخدم واجهة Windows الأصلية للصق عنصر منه.";
         }
         catch (Exception)
         {
-            if (!_closed) _status.Text = "تعذرت قراءة سجل حافظة Windows. جرّب الواجهة الأصلية.";
+            if (version == _readVersion) _status.Text = "تعذرت قراءة سجل حافظة Windows. جرّب الواجهة الأصلية.";
         }
     }
 }

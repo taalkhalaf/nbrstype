@@ -1,7 +1,8 @@
-nbrstype 0.3.0 — Windows 10/11 x64
+nbrstype 0.4.0 — Windows 10/11 x64
 
-Extract the entire ZIP into one folder, then run nbrstype.exe.
-Keep the files together. No installer, Administrator privileges or separate .NET runtime is required.
+Run nbrstype-0.4.0-Setup.exe to install for the current user, then open nbrstype from Start.
+New users can leave Windows sign-in startup enabled. Change it later in Settings > General.
+For the optional ZIP, extract the entire archive and run nbrstype.exe. No separate .NET runtime is required.
 
 The app starts in the notification area. Single left click switches Arabic/English input. Double-click opens the keyboard. Right-click opens its menu.
 Focus a field in Notepad or your browser, then press Ctrl+Alt+K to show the visual keyboard.

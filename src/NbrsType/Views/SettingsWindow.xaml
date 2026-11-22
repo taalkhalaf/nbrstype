@@ -1,7 +1,8 @@
 <Window x:Class="NbrsType.Views.SettingsWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="nbrstype — الإعدادات" Width="800" Height="570" MinWidth="655" MinHeight="470"
+        xmlns:views="clr-namespace:NbrsType.Views"
+        Title="nbrstype — الإعدادات" Width="920" Height="640" MinWidth="740" MinHeight="520"
         Icon="/nbrstype;component/Assets/brand-64.png" Style="{StaticResource {x:Type Window}}" WindowStartupLocation="CenterScreen">
     <Window.Resources>
         <Style TargetType="TabItem">
@@ -33,7 +34,7 @@
                 <TextBlock Text="الإعدادات" Style="{StaticResource MutedText}" />
             </StackPanel>
         </StackPanel>
-        <TabControl Grid.Row="1" TabStripPlacement="Left" Background="{StaticResource Surface}" BorderBrush="{StaticResource BorderBrush}">
+        <TabControl x:Name="Sections" Grid.Row="1" TabStripPlacement="Left" Background="{StaticResource Surface}" BorderBrush="{StaticResource BorderBrush}">
             <TabItem Header="عام"><ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="22">
                 <TextBlock Text="عام" Style="{StaticResource SectionTitle}" />
                 <CheckBox Content="التشغيل مع Windows" IsChecked="{Binding StartWithWindows}" />
@@ -56,7 +57,8 @@
                 </StackPanel>
                 <TextBlock Text="{Binding HotKeyStatus}" Style="{StaticResource MutedText}" Margin="0,6,0,12" />
                 <CheckBox Content="استخدام nbrstype بدل مؤشر لغة Windows" IsChecked="{Binding ReplaceWindowsIndicator}" />
-                <TextBlock Text="يُفعّل هذا الخيار تشغيل nbrstype مع Windows. اضبط ظهور المؤشر يدويًا من Windows." Style="{StaticResource MutedText}" />
+                <TextBlock Text="اختيار هذا الخيار يفعّل تشغيل nbrstype مع Windows. يمكنك إلغاء التشغيل من قسم «عام»." Style="{StaticResource MutedText}" />
+                <TextBlock Text="يُضبط ظهور مؤشر Windows يدويًا. يتحكم النظام في حالته." Style="{StaticResource MutedText}" Margin="0,8,0,0" />
                 <TextBlock Text="{Binding IndicatorInstructions}" Style="{StaticResource MutedText}" Margin="0,8,0,12" />
                 <Button Content="فتح إعدادات مؤشر Windows" Command="{Binding IndicatorSettingsCommand}" HorizontalAlignment="Right" />
             </StackPanel></ScrollViewer></TabItem>
@@ -70,19 +72,13 @@
                         FlowDirection="LeftToRight" AutomationProperties.Name="حجم لوحة المفاتيح" />
                 <TextBlock Text="اسحب الدائرة لنقلها، أو انقرها لاستعادة اللوحة." Style="{StaticResource MutedText}" Margin="0,14,0,0" />
             </StackPanel></ScrollViewer></TabItem>
-            <TabItem Header="النصوص المحفوظة"><StackPanel Margin="22">
-                <TextBlock Text="النصوص المحفوظة" Style="{StaticResource SectionTitle}" />
-                <Button Content="إدارة النصوص المحفوظة" Command="{Binding ManageSnippetsCommand}" HorizontalAlignment="Right" />
-            </StackPanel></TabItem>
-            <TabItem Header="الحافظة"><StackPanel Margin="22">
-                <TextBlock Text="سجل حافظة Windows" Style="{StaticResource SectionTitle}" />
-                <TextBlock Text="تُقرأ القائمة من Windows عند فتحها. استخدم واجهة Windows الأصلية للصق عناصر السجل." Style="{StaticResource MutedText}" Margin="0,0,0,12" />
-                <Button Content="عرض سجل حافظة Windows" Command="{Binding ClipboardCommand}" HorizontalAlignment="Right" />
-            </StackPanel></TabItem>
+            <TabItem Header="النصوص المحفوظة"><views:SnippetsEditor x:Name="PhraseEditor" /></TabItem>
+            <TabItem x:Name="ClipboardTab" Header="الحافظة" />
             <TabItem Header="حول التطبيق"><StackPanel Margin="22">
                 <Image Source="/nbrstype;component/Assets/brand-128.png" Width="100" Height="100" HorizontalAlignment="Right" FlowDirection="LeftToRight" />
-                <TextBlock Text="nbrstype 0.3.0" Style="{StaticResource SectionTitle}" />
+                <TextBlock Text="nbrstype 0.4.0" Style="{StaticResource SectionTitle}" />
                 <TextBlock Text="لوحة مفاتيح مرئية عربية وإنجليزية لنظام Windows x64." Style="{StaticResource MutedText}" />
+                <TextBlock Text="تُحفظ العبارات محليًا دون تشفير. قد ترفض التطبيقات المحمية أو المرتفعة صلاحياتها الإدخال." Style="{StaticResource MutedText}" Margin="0,8,0,0" />
             </StackPanel></TabItem>
         </TabControl>
         <TextBlock Grid.Row="2" Text="{Binding Status}" Style="{StaticResource MutedText}" Margin="6,10,6,0" />

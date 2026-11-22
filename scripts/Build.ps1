@@ -1,4 +1,4 @@
-param([switch]$Test, [switch]$Publish, [switch]$SelfContained, [switch]$Package)
+param([switch]$Test, [switch]$Publish, [switch]$SelfContained, [switch]$Package, [switch]$Setup, [string]$Compiler)
 $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path -Parent $PSScriptRoot
 $localDotnet = Join-Path $projectRoot '.build\dotnet10\dotnet.exe'
@@ -19,6 +19,9 @@ foreach ($entry in $taskOverrides.GetEnumerator()) {
 }
 Push-Location $projectRoot
 try {
+    $projectProps = [xml](Get-Content -LiteralPath 'Directory.Build.props' -Raw)
+    $release = $projectProps.Project.PropertyGroup.Version
+    $releaseRoot = Join-Path $projectRoot "artifacts\$release"
     & $taskDotnet restore nbrstype.sln --configfile (Join-Path $projectRoot 'NuGet.Config')
     if ($LASTEXITCODE -ne 0) { throw 'Restore failed' }
     & $taskDotnet build nbrstype.sln -c Release --no-restore --nologo
@@ -29,26 +32,43 @@ try {
         & '.\tests\NbrsType.WindowsTests\bin\Release\net10.0-windows10.0.19041.0\win-x64\NbrsType.WindowsTests.exe'
         if ($LASTEXITCODE -ne 0) { throw 'Windows tests failed' }
     }
-    if ($Package) {
-        $output = Join-Path $projectRoot 'artifacts\0.3.0\win-x64-self-contained'
+    if ($Package -or $Setup) {
+        $output = Join-Path $releaseRoot 'win-x64-self-contained'
         $configPath = Join-Path $projectRoot 'NuGet.Config'
         & $taskDotnet build src\NbrsType\NbrsType.csproj -c Release -r win-x64 -p:SelfContained=true "-p:RestoreConfigFile=$configPath" -o $output --nologo
         if ($LASTEXITCODE -ne 0) { throw 'Self-contained build failed' }
         Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'QUICKSTART.txt') -Destination $output
-        $archiveBase = Join-Path $projectRoot 'artifacts\0.3.0\nbrstype-0.3.0-win-x64-self-contained'
+        Write-Host "Ready: $output\nbrstype.exe"
+    }
+    if ($Package) {
+        $archiveBase = Join-Path $releaseRoot "nbrstype-$release-win-x64-self-contained"
         $archive = "$archiveBase.zip"
         $revision = 1
         while (Test-Path -LiteralPath $archive) { $revision++; $archive = "$archiveBase.$revision.zip" }
         Compress-Archive -Path (Join-Path $output '*') -DestinationPath $archive -CompressionLevel Optimal
         $hash = Get-FileHash -LiteralPath $archive -Algorithm SHA256
         ($hash.Hash.ToLowerInvariant() + '  ' + (Split-Path -Leaf $archive)) | Set-Content -LiteralPath ($archive + '.sha256') -Encoding ASCII
-        Write-Host "Ready: $output\nbrstype.exe"
         Write-Host "ZIP: $archive"
+    }
+    if ($Setup) {
+        if (!$Compiler) {
+            $localCompiler = Join-Path $projectRoot '.build\inno-6.7.4\compiler\ISCC.exe'
+            $Compiler = if (Test-Path -LiteralPath $localCompiler) { $localCompiler } else {
+                (Get-Command ISCC.exe -ErrorAction SilentlyContinue).Source
+            }
+        }
+        if (!$Compiler) { throw 'Supply the Inno Setup compiler path with -Compiler.' }
+        & $Compiler "/DReleaseVersion=$release" "/DPayloadPath=$output" "/O$releaseRoot" (Join-Path $PSScriptRoot 'nbrstype.iss')
+        if ($LASTEXITCODE -ne 0) { throw 'Setup compilation failed' }
+        $installer = Join-Path $releaseRoot "nbrstype-$release-Setup.exe"
+        $hash = Get-FileHash -LiteralPath $installer -Algorithm SHA256
+        ($hash.Hash.ToLowerInvariant() + '  ' + (Split-Path -Leaf $installer)) | Set-Content -LiteralPath ($installer + '.sha256') -Encoding ASCII
+        Write-Host "Setup: $installer"
     }
     if ($Publish) {
         $flavor = if ($SelfContained) { 'win-x64-self-contained' } else { 'win-x64' }
         $standalone = if ($SelfContained) { 'true' } else { 'false' }
-        $output = Join-Path $projectRoot "artifacts\0.3.0\$flavor"
+        $output = Join-Path $releaseRoot $flavor
         & $taskDotnet publish src\NbrsType\NbrsType.csproj -c Release -r win-x64 --self-contained $standalone --configfile (Join-Path $projectRoot 'NuGet.Config') -o $output --nologo
         if ($LASTEXITCODE -ne 0) { throw 'Publish failed' }
         Write-Host "Ready: $output\nbrstype.exe"

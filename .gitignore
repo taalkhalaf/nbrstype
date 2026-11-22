@@ -4,5 +4,6 @@
 artifacts/
 .test-data/
 .build/
+nbrstype_brand_package/
 *.user
 

@@ -17,13 +17,13 @@ public partial class App : Application
     private HotKeyService? _hotKey;
     private DispatcherTimer? _poll;
     private InputLanguageService _input = null!;
-    private ClipboardService _clipboard = null!;
     private AppSettings _settings = null!;
     private SettingsViewModel _settingsVm = null!;
     private PanelViewModel _panelVm = null!;
     private SnippetsViewModel _snippetsVm = null!;
     private PanelWindow? _panel;
-    private readonly Dictionary<Type, Window> _windows = new();
+    private SettingsWindow? _settingsWindow;
+    private InputTarget? _settingsTarget;
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -52,24 +52,22 @@ public partial class App : Application
                 items.All(item => item is not null && item.Id != Guid.Empty && !string.IsNullOrWhiteSpace(item.Title) &&
                     !string.IsNullOrWhiteSpace(item.Content)) && items.Select(s => s.Id).Distinct().Count() == items.Count);
 
-            _input = new InputLanguageService(); _clipboard = new ClipboardService();
+            _input = new InputLanguageService();
             var startup = new StartupService();
             try { _settings.StartWithWindows = startup.IsEnabled(); }
             catch (Exception) { warnings.Add("تعذر قراءة حالة التشغيل مع Windows."); }
             _hotKey = new HotKeyService(_settings.KeyboardShortcut);
             _settingsVm = new(_settings, store, startup, _input, _hotKey.Status, _hotKey);
-            _snippetsVm = new(store, snippets, _clipboard);
+            _snippetsVm = new(store, snippets, new ClipboardService());
             _panelVm = new(_input, new TextInputService(_input), _settingsVm, _snippetsVm.Items);
-            _settingsVm.ManageSnippetsRequested += () => RunSafely(() => ShowAuxiliary(() => new SnippetsWindow(_snippetsVm, _clipboard)));
             _settingsVm.HideRequested += () => _panel?.HideKeyboard();
-            _settingsVm.ClipboardRequested += () => RunSafely(ShowClipboardHistory);
             _settingsVm.SettingsChanged += () => _tray?.SetShortcut(_settings.KeyboardShortcut);
             _tray = new TrayService(); _tray.SetShortcut(_settings.KeyboardShortcut);
             _tray.ToggleRequested += () => RunSafely(ToggleAsync);
             _tray.PanelRequested += () => RunSafely(ShowPanel);
             _tray.HideRequested += () => _panel?.HideKeyboard();
-            _tray.SettingsRequested += () => RunSafely(() => ShowAuxiliary(() => new SettingsWindow(_settingsVm)));
-            _tray.AboutRequested += () => RunSafely(() => ShowAuxiliary(() => new AboutWindow()));
+            _tray.SettingsRequested += () => RunSafely(() => ShowSettings(SettingsSection.General));
+            _tray.AboutRequested += () => RunSafely(() => ShowSettings(SettingsSection.About));
             _tray.ExitRequested += () => Shutdown();
             _hotKey.Pressed += () => RunSafely(ShowPanel);
             _input.StateChanged += () =>
@@ -104,39 +102,48 @@ public partial class App : Application
         if (_panel is null)
         {
             _panel = new PanelWindow(_settings, _settingsVm, _panelVm, _input);
-            _panel.SnippetsRequested += () => RunSafely(() => ShowAuxiliary(() => new SnippetsWindow(_snippetsVm, _clipboard)));
-            _panel.SettingsRequested += () => RunSafely(() => ShowAuxiliary(() => new SettingsWindow(_settingsVm)));
-            _panel.ClipboardRequested += () => RunSafely(ShowClipboardHistory);
+            _panel.SnippetsRequested += () => RunSafely(() => ShowSettings(SettingsSection.Snippets));
+            _panel.SettingsRequested += () => RunSafely(() => ShowSettings(SettingsSection.General));
+            _panel.ClipboardRequested += () => RunSafely(async () =>
+                await ShowSettings(SettingsSection.Clipboard).PreviewHistoryAsync());
         }
         _panel.ShowKeyboard();
     }
 
-    private void ShowClipboardHistory()
+    private SettingsWindow ShowSettings(SettingsSection section)
     {
-        var target = _input.ActiveExternalTarget() ?? _input.LastTarget;
-        ShowAuxiliary(() => new ClipboardHistoryWindow(() =>
-            Dispatcher.BeginInvoke(new Action(() =>
-            {
-                if (target is not null && !InputLanguageService.IsFullScreenWindow(target.Window) &&
-                    (!TextInputService.SameDestination(target, _input.ActiveExternalTarget(), false) &&
-                     !Interop.NativeMethods.SetForegroundWindow(target.Window)))
-                { Report("حدد حقل الكتابة أولًا، ثم افتح سجل Windows."); return; }
-                if (TextInputService.ModifiersPressed() || !TextInputService.SendChord(0x5b, 0x56))
-                    Report("تعذر فتح سجل Windows. استخدم Win + V، أو الإعدادات ← النظام ← الحافظة.");
-            }))));
-    }
-
-    private void ShowAuxiliary<T>(Func<T> create) where T : Window
-    {
-        if (!_windows.TryGetValue(typeof(T), out var window))
+        _settingsTarget = _input.ActiveExternalTarget() ?? _input.LastTarget;
+        if (_settingsWindow is null)
         {
-            window = create(); _windows[typeof(T)] = window;
-            window.Closed += (_, _) => _windows.Remove(typeof(T));
+            _settingsWindow = new SettingsWindow(_settingsVm, _snippetsVm, OpenNativeHistory);
+            _settingsWindow.Closed += (_, _) => { _settingsWindow = null; _settingsTarget = null; };
         }
+        var window = _settingsWindow;
+        window.Navigate(section);
         window.Show();
         window.Topmost = _panel is { IsVisible: true, Topmost: true };
         if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal;
         window.Activate();
+        return window;
+    }
+
+    private void OpenNativeHistory()
+    {
+        var target = _settingsTarget;
+        _settingsWindow?.Hide();
+        Dispatcher.BeginInvoke(new Action(() =>
+        {
+            if (target is not null)
+            {
+                if (Interop.NativeMethods.GetWindowThreadProcessId(target.Window, out var process) != target.WindowThread ||
+                    process != target.Process || InputLanguageService.IsFullScreenWindow(target.Window) ||
+                    (!TextInputService.SameDestination(target, _input.ActiveExternalTarget(), false) &&
+                     !Interop.NativeMethods.SetForegroundWindow(target.Window)))
+                { Report("حدد حقل الكتابة أولًا، ثم افتح سجل Windows."); return; }
+            }
+            if (TextInputService.ModifiersPressed() || !TextInputService.SendChord(0x5b, 0x56))
+                Report("تعذر فتح سجل Windows. استخدم Win + V، أو الإعدادات ← النظام ← الحافظة.");
+        }));
     }
 
     private void Report(string message)
@@ -159,7 +166,7 @@ public partial class App : Application
         _poll?.Stop(); _hotKey?.Dispose();
         _panelVm?.Paste.Dispose();
         _panel?.CloseForExit();
-        foreach (var window in _windows.Values.ToArray()) window.Close();
+        _settingsWindow?.Close();
         _tray?.Dispose();
         if (_ownsMutex) _mutex?.ReleaseMutex();
         _mutex?.Dispose();

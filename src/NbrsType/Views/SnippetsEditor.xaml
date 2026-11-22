@@ -1,10 +1,9 @@
-<Window x:Class="NbrsType.Views.SnippetsWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="nbrstype — إدارة النصوص"
-        Width="880" Height="610" MinWidth="740" MinHeight="520" Style="{StaticResource {x:Type Window}}" WindowStartupLocation="CenterScreen">
-    <Grid Margin="24">
+<UserControl x:Class="NbrsType.Views.SnippetsEditor" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid Margin="22">
         <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
-        <StackPanel Margin="0,0,0,20"><TextBlock Text="كلماتك، في متناولك" FontSize="25" FontWeight="SemiBold" />
-            <TextBlock Text="أضف عباراتك وعدّلها هنا. لإدراجها مباشرة، افتح قائمة النصوص من لوحة المفاتيح. تجنب البيانات الحساسة." Style="{StaticResource MutedText}" Margin="0,5,0,0" />
+        <StackPanel Margin="0,0,0,16"><TextBlock Text="النصوص المحفوظة" FontSize="23" FontWeight="SemiBold" />
+            <TextBlock Text="تُحفظ تعديلات النص المحدد تلقائيًا. افتح قائمة النصوص من لوحة المفاتيح لإدراج عبارة." Style="{StaticResource MutedText}" Margin="0,5,0,0" />
         </StackPanel>
         <Grid Grid.Row="1">
             <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="20" /><ColumnDefinition Width="1.1*" /></Grid.ColumnDefinitions>
@@ -16,7 +15,7 @@
                             <DataTrigger Binding="{Binding Items.Count}" Value="0"><Setter Property="Visibility" Value="Visible" /></DataTrigger>
                         </Style.Triggers></Style></TextBlock.Style>
                     </TextBlock>
-                    <ListBox ItemsSource="{Binding Items}" SelectedItem="{Binding Selected}" AutomationProperties.Name="قائمة النصوص المحفوظة">
+                    <ListBox ItemsSource="{Binding Items}" SelectedItem="{Binding Selected}" IsSynchronizedWithCurrentItem="False" AutomationProperties.Name="قائمة النصوص المحفوظة">
                         <ListBox.ItemTemplate><DataTemplate>
                             <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                                 <StackPanel Margin="0,0,0,0"><TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
@@ -36,11 +35,11 @@
                 <TextBlock Grid.Row="3" Text="النص" Foreground="{StaticResource Muted}" Margin="0,14,0,6" />
                 <TextBox Grid.Row="4" Text="{Binding Content, UpdateSourceTrigger=PropertyChanged}" FlowDirection="{Binding ContentDirection}" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" FontSize="16" AutomationProperties.Name="محتوى النص المحفوظ" />
                 <WrapPanel Grid.Row="5" Margin="0,14,0,0">
-                    <Button Content="حفظ النص" Command="{Binding SaveCommand}" Style="{StaticResource PrimaryButton}" />
+                    <Button Content="إضافة النص" Command="{Binding AddCommand}" Visibility="{Binding AddVisibility}" Style="{StaticResource PrimaryButton}" />
                     <Button Content="حذف" Command="{Binding DeleteCommand}" Margin="8,0,0,0" />
                 </WrapPanel>
             </Grid>
         </Grid>
         <TextBlock Grid.Row="2" Text="{Binding Status}" Style="{StaticResource MutedText}" Margin="0,18,0,0" FontSize="12" />
     </Grid>
-</Window>
+</UserControl>
