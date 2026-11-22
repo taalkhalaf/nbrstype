@@ -24,6 +24,7 @@ internal sealed class SnippetPasteService(InputLanguageService language, TextInp
 
     public async Task<InputResult> PasteAsync(string text)
     {
+        if (keys.IsNativeInputBlocked) return new(false, "جلسة المتصفح لا تستخدم لصق Windows.");
         if (_busy) return new(false, "انتظر اكتمال اللصق السابق.");
         if (_backup is not null && !RestorePrevious())
             return new(false, "الحافظة مشغولة. انتظر استعادتها ثم أعد المحاولة.");
@@ -34,14 +35,14 @@ internal sealed class SnippetPasteService(InputLanguageService language, TextInp
         try
         {
             var target = await keys.FindDestinationAsync();
-            if (target is null || target.Focus == 0 || TextInputService.ModifiersPressed())
+            if (keys.IsNativeInputBlocked || target is null || target.Focus == 0 || TextInputService.ModifiersPressed())
                 return new(false, "حدد حقل الكتابة وحرّر مفاتيح التعديل ثم أعد الإدراج.");
             _owner ??= CreateOwner();
             if (!OpenClipboard(_owner.Handle)) return new(false, "الحافظة مشغولة. أعد المحاولة.");
             var prepared = false;
             try
             {
-                if (!TextInputService.SameDestination(target, language.ActiveExternalTarget(), true))
+                if (keys.IsNativeInputBlocked || !TextInputService.SameDestination(target, language.ActiveExternalTarget(), true))
                     return new(false, "تغيّر حقل الكتابة قبل اللصق.");
                 var snapshot = Snapshot();
                 if (snapshot is null)
@@ -69,7 +70,7 @@ internal sealed class SnippetPasteService(InputLanguageService language, TextInp
                 _ownerSequence = GetClipboardSequenceNumber();
             }
 
-            if (!prepared || TextInputService.ModifiersPressed() ||
+            if (!prepared || keys.IsNativeInputBlocked || TextInputService.ModifiersPressed() ||
                 !TextInputService.SameDestination(target, language.ActiveExternalTarget(), true))
                 return new(false, "أُوقف اللصق قبل الإرسال لتعذر إعداد الحافظة أو لتغير التركيز.");
 

@@ -6,7 +6,8 @@ namespace NbrsType.BrowserIntegration;
 public static class BrowserPipe
 {
     public static async Task ListenAsync(string name, Func<NamedPipeServerStream, BrowserPeer?> authenticate,
-        Func<BrowserRequest, BrowserPeer, CancellationToken, Task<BrowserReply>> open, CancellationToken cancellation)
+        Func<BrowserRequest, BrowserPeer, CancellationToken, Task<BrowserReply>> open, CancellationToken cancellation,
+        Func<BrowserTypingSession, BrowserPeer, CancellationToken, Task<bool>>? openSession = null)
     {
         while (!cancellation.IsCancellationRequested)
         {
@@ -21,7 +22,28 @@ public static class BrowserPipe
                 if (peer is null)
                     await BrowserProtocol.WriteFrameAsync(pipe, BrowserProtocol.Encode(BrowserReply.Fail("Unauthorized")), deadline.Token);
                 else
-                    await BrowserProtocol.ServeOnceAsync(pipe, pipe, (request, token) => open(request, peer, token), deadline.Token);
+                {
+                    var first = await BrowserProtocol.ReadFrameAsync(pipe, deadline.Token);
+                    if (first is null) continue;
+                    if (SessionProtocol.IsV1(first))
+                    {
+                        var parsed = BrowserProtocol.Parse(first);
+                        var reply = parsed.Error ?? await open(parsed.Request!, peer, deadline.Token);
+                        await BrowserProtocol.WriteFrameAsync(pipe, BrowserProtocol.Encode(reply), deadline.Token);
+                    }
+                    else if (openSession is null)
+                        await BrowserProtocol.WriteFrameAsync(pipe, SessionProtocol.Encode(new() { Type = "Error", Code = "UnsupportedVersion" }), deadline.Token);
+                    else
+                    {
+                        deadline.CancelAfter(Timeout.InfiniteTimeSpan);
+                        await new BrowserSessionConnection(pipe, pipe, (session, token) => openSession(session, peer, token)).RunAsync(cancellation, first);
+                    }
+                }
+            }
+            catch (BrowserProtocolException error)
+            {
+                try { await BrowserProtocol.WriteFrameAsync(pipe, BrowserProtocol.Encode(BrowserReply.Fail(error.Code)), cancellation); }
+                catch (Exception e) when (e is IOException or OperationCanceledException) { }
             }
             catch (Exception error) when (error is IOException or OperationCanceledException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
             { /* A broken/idle client never terminates the app or replays a request. */ }
@@ -42,9 +64,10 @@ public static class BrowserPipe
             await BrowserProtocol.WriteFrameAsync(pipe, BrowserProtocol.Encode(request), deadline.Token);
             var response = await BrowserProtocol.ReadFrameAsync(pipe, deadline.Token);
             if (response is null) return BrowserReply.Fail("ConnectionClosed", request.Id);
-            var reply = System.Text.Json.JsonSerializer.Deserialize<BrowserReply>(response,
-                new System.Text.Json.JsonSerializerOptions { PropertyNameCaseInsensitive = true });
-            if (reply is null || reply.Version != 1 || (reply.Id != request.Id && reply.Code != "Unauthorized"))
+            BrowserReply reply;
+            try { reply = BrowserProtocol.ParseReply(response); }
+            catch (BrowserProtocolException) { return BrowserReply.Fail("InvalidResponse", request.Id); }
+            if (reply.Id != request.Id && reply.Code != "Unauthorized")
                 return BrowserReply.Fail("InvalidResponse", request.Id);
             return reply;
         }

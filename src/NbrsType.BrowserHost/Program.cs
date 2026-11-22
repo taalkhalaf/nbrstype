@@ -1,6 +1,6 @@
 using NbrsType.BrowserIntegration;
 
-// Binary streams only: stdout contains exactly one native-messaging frame, never console logs.
+// Binary frames only. A connectNative port carries a validated, full-duplex v2 conversation.
 try
 {
     var directory = AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar);
@@ -15,11 +15,9 @@ try
         await BrowserProtocol.WriteFrameAsync(output, BrowserProtocol.Encode(BrowserReply.Fail(failure)));
         return 2;
     }
-    using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-    await BrowserProtocol.ServeOnceAsync(input, output, (request, token) =>
-        BrowserPipe.SendAsync(BrowserPeerIdentity.PipeName(directory), request,
-            pipe => BrowserPeerIdentity.AuthenticateServer(pipe, directory), token), deadline.Token);
+    await NativeSessionRelay.RunAsync(input, output, BrowserPeerIdentity.PipeName(directory),
+        pipe => BrowserPeerIdentity.AuthenticateServer(pipe, directory));
     return 0;
 }
-catch (Exception error) when (error is IOException or OperationCanceledException or UnauthorizedAccessException or System.Security.SecurityException)
+catch (Exception error) when (error is IOException or OperationCanceledException or UnauthorizedAccessException or ObjectDisposedException or System.Security.SecurityException)
 { return 1; } // Browser disconnected: no UI, replay or user-data logging.

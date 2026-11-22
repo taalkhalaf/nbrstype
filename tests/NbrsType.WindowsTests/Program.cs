@@ -15,6 +15,10 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        if (args is ["--session-tests"]) return BrowserSessionTests.Run();
+        if (args is ["--session-window-tests"]) return BrowserSessionTests.RunWindows();
+        if (args is ["--relay-tests"]) return BrowserSessionTests.RunRelay();
+        if (args is ["--relay-fixture", var pipeName]) return BrowserSessionTests.RelayFixture(pipeName);
         if (args is ["--browser-tests"]) return BrowserIntegrationTests.Run();
         if (args is ["--browser-window-tests"]) return BrowserIntegrationTests.RunWindows();
         if (args is ["--explorer-qa", "q" or "ا"]) return TypeIntoExplorerFixture(args[1]);

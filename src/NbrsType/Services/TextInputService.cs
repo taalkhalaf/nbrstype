@@ -10,6 +10,8 @@ internal sealed class TextInputService(InputLanguageService language)
 {
     private bool _sending;
     internal nint KeyboardWindow { get; set; }
+    internal Func<bool>? NativeInputBlocked { get; set; }
+    internal bool IsNativeInputBlocked => NativeInputBlocked?.Invoke() == true;
     private InputTarget? _browserTarget;
     internal void BindBrowserTarget(InputTarget target) => _browserTarget = target;
     internal void ClearBrowserTarget() => _browserTarget = null;
@@ -50,6 +52,7 @@ internal sealed class TextInputService(InputLanguageService language)
 
     internal async Task<InputTarget?> FindDestinationAsync()
     {
+        if (IsNativeInputBlocked) return null;
         var target = language.ActiveExternalTarget();
         // A browser-opened panel never restores a window or follows focus into another app.
         if (_browserTarget is not null)
@@ -93,6 +96,7 @@ internal sealed class TextInputService(InputLanguageService language)
         _sending = true;
         try
         {
+            if (IsNativeInputBlocked) return new(false, "الإدخال محجوز لجلسة المتصفح؛ لا تحويل تلقائي إلى Windows.");
             if (ModifiersPressed()) return new(false, "حرّر مفاتيح Shift وCtrl وAlt أولًا، ثم اضغط زر اللوحة.");
             var planned = language.ActiveExternalTarget();
             var plannedWasForeground = planned is not null;
@@ -103,6 +107,7 @@ internal sealed class TextInputService(InputLanguageService language)
                 return new(false, "تغيّرت الوجهة قبل بدء الإدراج؛ أُوقف الطلب.");
             for (var offset = 0; offset < events.Length;)
             {
+                if (IsNativeInputBlocked) return new(false, "توقف إدخال Windows لأن مسار المتصفح أصبح نشطًا.");
                 if (ModifiersPressed()) return new(false, "توقف الإدراج لأن مفتاح تعديل أصبح مضغوطًا. لم تُعَد المحاولة تلقائيًا.");
                 var active = language.ActiveExternalTarget();
                 if (active is null || active.Window != target.Window || active.Process != target.Process || active.Focus != target.Focus)

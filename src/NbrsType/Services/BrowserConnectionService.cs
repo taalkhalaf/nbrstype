@@ -4,7 +4,8 @@ using System.Threading;
 namespace NbrsType.Services;
 
 internal sealed class BrowserConnectionService(string directory,
-    Func<BrowserRequest, BrowserPeer, CancellationToken, Task<BrowserReply>> open) : IDisposable
+    Func<BrowserRequest, BrowserPeer, CancellationToken, Task<BrowserReply>> open,
+    Func<BrowserTypingSession, BrowserPeer, CancellationToken, Task<bool>>? openSession = null) : IDisposable
 {
     private readonly System.Threading.SemaphoreSlim _configuration = new(1, 1);
     private System.Threading.CancellationTokenSource? _cancellation;
@@ -17,6 +18,7 @@ internal sealed class BrowserConnectionService(string directory,
         await _configuration.WaitAsync();
         try
         {
+            if (!_disposed && enabled && Listening && NativeHostRegistration.Discover(directory).Count > 0) return;
             _cancellation?.Cancel();
             if (_listener is not null)
                 try { await _listener; } catch (OperationCanceledException) { }
@@ -25,7 +27,7 @@ internal sealed class BrowserConnectionService(string directory,
             _cancellation = new();
             _listener = BrowserPipe.ListenAsync(BrowserPeerIdentity.PipeName(directory),
                 pipe => NativeHostRegistration.Discover(directory).Count == 0 ? null : BrowserPeerIdentity.AuthenticateClient(pipe, directory),
-                open, _cancellation.Token);
+                open, _cancellation.Token, openSession);
         }
         finally { _configuration.Release(); }
     }

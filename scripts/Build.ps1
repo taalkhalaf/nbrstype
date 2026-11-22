@@ -35,6 +35,8 @@ try {
     if ($Test -or $BrowserTest) {
         & '.\tests\NbrsType.WindowsTests\bin\Release\net10.0-windows10.0.19041.0\win-x64\NbrsType.WindowsTests.exe' --browser-tests
         if ($LASTEXITCODE -ne 0) { throw 'Browser component tests failed' }
+        & '.\tests\NbrsType.WindowsTests\bin\Release\net10.0-windows10.0.19041.0\win-x64\NbrsType.WindowsTests.exe' --session-tests
+        if ($LASTEXITCODE -ne 0) { throw 'Browser session tests failed' }
     }
     if ($Package -or $Setup) {
         $output = Join-Path $releaseRoot 'win-x64-self-contained'

@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using NbrsType.Core;
+using NbrsType.BrowserIntegration;
 using NbrsType.Services;
 
 namespace NbrsType.ViewModels;
@@ -9,6 +10,7 @@ internal sealed class PanelViewModel : ObservableObject
     private readonly InputLanguageService _input;
     private readonly TextInputService _textInput;
     private readonly SettingsViewModel _settings;
+    private readonly BrowserSessionHub _browser;
     private bool _shift, _symbols, _showSnippets;
     private string _status = "انقر حقل الكتابة في تطبيقك، ثم اضغط مفاتيح اللوحة.";
     public event Action? KeysChanged;
@@ -29,9 +31,10 @@ internal sealed class PanelViewModel : ObservableObject
     internal void AttachWindow(nint window) => _textInput.KeyboardWindow = window;
 
     public PanelViewModel(InputLanguageService input, TextInputService textInput, SettingsViewModel settings,
-        ObservableCollection<Snippet> snippets)
+        ObservableCollection<Snippet> snippets, BrowserSessionHub? browser = null)
     {
         _input = input; _textInput = textInput; _settings = settings; Snippets = snippets;
+        _browser = browser ?? new BrowserSessionHub();
         Paste = new(input, textInput);
         Paste.LeaseChanged += () => Changed(nameof(ClipboardRestoreAvailable));
         RestoreClipboardCommand = new(() =>
@@ -53,7 +56,14 @@ internal sealed class PanelViewModel : ObservableObject
     public async Task PressAsync(KeyboardKey key)
     {
         if (key.Action == KeyAction.Shift) { _shift = !_shift; RefreshKeys(); return; }
-        var result = key.Action switch
+        // Capture exactly one route before awaiting. A failed browser operation never falls through.
+        var route = _browser.CaptureRoute();
+        var result = route.BrowserOwned ? BrowserResult(await route.SendAsync(key.Action switch
+        {
+            KeyAction.Backspace => new("Backspace"),
+            KeyAction.Enter => new("Enter"),
+            _ => new("InsertText", key.Text)
+        })) : key.Action switch
         {
             KeyAction.Backspace => await _textInput.SendKeyAsync(8),
             KeyAction.Enter => await _textInput.SendKeyAsync(13),
@@ -65,11 +75,19 @@ internal sealed class PanelViewModel : ObservableObject
 
     public async Task InsertSnippetAsync(Snippet snippet)
     {
+        var route = _browser.CaptureRoute();
         Status = "جارٍ إدراج العبارة في الحقل المحدد…";
-        var result = await Paste.PasteAsync(snippet.Content);
+        var result = route.BrowserOwned ? BrowserResult(await route.SendAsync(new("InsertText", snippet.Content)))
+            : await Paste.PasteAsync(snippet.Content);
         Status = result.Message;
         if (result.Success) ShowSnippets = false;
     }
+
+    private static InputResult BrowserResult(BrowserEditResult result) => new(result.Success,
+        result.Success ? "أكدت الإضافة إدراج العملية في حقل الجلسة." :
+        !result.OutcomeKnown ? "نتيجة الإدراج غير معروفة؛ انتهت الجلسة دون إعادة أو تحويل إلى Windows." :
+        result.Code == "Busy" ? "انتظر إقرار عملية المتصفح السابقة." :
+        "لم تُدرج العملية. لكتابة Windows حدد حقلًا وافتح اللوحة صراحةً بالاختصار أو أيقونة الساعة.");
 
     private void RefreshKeys() { Changed(nameof(Rows)); Changed(nameof(SymbolsLabel)); KeysChanged?.Invoke(); }
 }

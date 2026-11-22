@@ -27,6 +27,7 @@ public partial class App : Application
     private InputTarget? _settingsTarget;
     private TextInputService _keys = null!;
     private BrowserConnectionService? _browserConnection;
+    private readonly BrowserSessionHub _browserSessions = new();
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -63,11 +64,14 @@ public partial class App : Application
             _settingsVm = new(_settings, store, startup, _input, _hotKey.Status, _hotKey);
             _snippetsVm = new(store, snippets, new ClipboardService());
             _keys = new TextInputService(_input);
-            _panelVm = new(_input, _keys, _settingsVm, _snippetsVm.Items);
-            var browserKeyboard = new BrowserKeyboardService(_input, _keys, GetPanel);
+            _keys.NativeInputBlocked = () => _browserSessions.BlocksNativeInput;
+            _panelVm = new(_input, _keys, _settingsVm, _snippetsVm.Items, _browserSessions);
+            var browserKeyboard = new BrowserKeyboardService(_input, _keys, GetPanel, sessions: _browserSessions);
             _browserConnection = new BrowserConnectionService(AppContext.BaseDirectory, (request, peer, token) =>
                 Dispatcher.InvokeAsync(() => !_settings.BrowserIntegrationEnabled
                     ? BrowserReply.Fail("Disabled", request.Id) : browserKeyboard.Open(request, peer),
+                    DispatcherPriority.Normal, token).Task,
+                (session, peer, token) => Dispatcher.InvokeAsync(() => _settings.BrowserIntegrationEnabled && browserKeyboard.OpenSession(session, peer),
                     DispatcherPriority.Normal, token).Task);
             _settingsVm.SettingsChanged += () => RunSafely(() => _browserConnection.ConfigureAsync(_settings.BrowserIntegrationEnabled));
             RunSafely(() => _browserConnection.ConfigureAsync(_settings.BrowserIntegrationEnabled));
@@ -87,7 +91,7 @@ public partial class App : Application
             };
             _input.Observe();
             _poll = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(300) };
-            _poll.Tick += (_, _) => { _input.Observe(); _panel?.RefreshEnvironment(); _panelVm.Paste.RetryRestore(); }; _poll.Start();
+            _poll.Tick += (_, _) => { _browserSessions.ValidateTarget(); _input.Observe(); _panel?.RefreshEnvironment(); _panelVm.Paste.RetryRestore(); }; _poll.Start();
             if (!_hotKey.Registered) warnings.Add(_hotKey.Status);
             if (warnings.Count > 0) Report(string.Join(Environment.NewLine, warnings));
         }
@@ -110,6 +114,7 @@ public partial class App : Application
     {
         _input.Observe();
         if (_input.IsFullScreen) return;
+        _browserSessions.UseWindowsExplicitly();
         _keys.ClearBrowserTarget();
         GetPanel().ShowKeyboard();
     }
@@ -146,6 +151,7 @@ public partial class App : Application
 
     private void OpenNativeHistory()
     {
+        if (_browserSessions.BlocksNativeInput) { _panelVm.Status = "أنهِ مسار المتصفح وافتح اللوحة صراحةً لحقل Windows قبل استخدام سجل النظام."; return; }
         var target = _settingsTarget;
         _settingsWindow?.Hide();
         Dispatcher.BeginInvoke(new Action(() =>
@@ -180,6 +186,7 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        _browserSessions.UseWindowsExplicitly();
         _browserConnection?.Dispose();
         _poll?.Stop(); _hotKey?.Dispose();
         _panelVm?.Paste.Dispose();

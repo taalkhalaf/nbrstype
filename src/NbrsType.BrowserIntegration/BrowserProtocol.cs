@@ -24,6 +24,32 @@ public static class BrowserProtocol
 
     public static byte[] Encode<T>(T message) => JsonSerializer.SerializeToUtf8Bytes(message, JsonOptions);
 
+    public static BrowserReply ParseReply(ReadOnlyMemory<byte> bytes)
+    {
+        if (bytes.Length > MaxMessageBytes) throw new BrowserProtocolException("MessageTooLarge");
+        try
+        {
+            using var doc = JsonDocument.Parse(bytes, new JsonDocumentOptions { MaxDepth = 4 });
+            var root = doc.RootElement;
+            var fields = new HashSet<string>(StringComparer.Ordinal);
+            if (root.ValueKind != JsonValueKind.Object) throw new BrowserProtocolException("InvalidResponse");
+            foreach (var p in root.EnumerateObject()) if (!fields.Add(p.Name)) throw new BrowserProtocolException("InvalidResponse");
+            if (!fields.SetEquals(["version", "id", "success", "code"]) || root.GetProperty("version").GetInt32() != 1 ||
+                root.GetProperty("success").ValueKind is not (JsonValueKind.True or JsonValueKind.False)) throw new BrowserProtocolException("InvalidResponse");
+            var id = root.GetProperty("id");
+            if (id.ValueKind != JsonValueKind.Null && (id.ValueKind != JsonValueKind.String || !Guid.TryParseExact(id.GetString(), "D", out _)))
+                throw new BrowserProtocolException("InvalidResponse");
+            var code = root.GetProperty("code").GetString();
+            string[] known = ["Opened", "AlreadyVisible", "InvalidMessage", "UnsupportedVersion", "UnknownCommand", "MessageTooLarge",
+                "TruncatedMessage", "NotConfigured", "Unauthorized", "ApplicationUnavailable", "NoEligibleTarget", "Busy", "InternalError", "ConnectionClosed", "Disabled", "InvalidResponse"];
+            if (!known.Contains(code) || root.GetProperty("success").GetBoolean() != (code is "Opened" or "AlreadyVisible"))
+                throw new BrowserProtocolException("InvalidResponse");
+            return JsonSerializer.Deserialize<BrowserReply>(bytes.Span, JsonOptions)!;
+        }
+        catch (Exception error) when (error is JsonException or InvalidOperationException or KeyNotFoundException or FormatException or OverflowException)
+        { throw new BrowserProtocolException("InvalidResponse"); }
+    }
+
     public static (BrowserRequest? Request, BrowserReply? Error) Parse(ReadOnlyMemory<byte> bytes)
     {
         if (bytes.Length > MaxMessageBytes) return (null, BrowserReply.Fail("MessageTooLarge"));
@@ -54,7 +80,7 @@ public static class BrowserProtocol
         { return (null, BrowserReply.Fail("InvalidMessage", id)); }
     }
 
-    public static async Task<byte[]?> ReadFrameAsync(Stream input, CancellationToken cancellation = default)
+    public static async Task<byte[]?> ReadFrameAsync(Stream input, CancellationToken cancellation = default, int maxBytes = MaxMessageBytes)
     {
         var header = new byte[4];
         if (await input.ReadAsync(header.AsMemory(0, 1), cancellation) == 0) return null;
@@ -62,16 +88,16 @@ public static class BrowserProtocol
         catch (EndOfStreamException) { throw new BrowserProtocolException("TruncatedMessage"); }
         var length = BinaryPrimitives.ReadUInt32LittleEndian(header);
         if (length == 0) throw new BrowserProtocolException("InvalidMessage");
-        if (length > MaxMessageBytes) throw new BrowserProtocolException("MessageTooLarge");
+        if (length > maxBytes) throw new BrowserProtocolException("MessageTooLarge");
         var bytes = new byte[(int)length];
         try { await input.ReadExactlyAsync(bytes, cancellation); }
         catch (EndOfStreamException) { throw new BrowserProtocolException("TruncatedMessage"); }
         return bytes;
     }
 
-    public static async Task WriteFrameAsync(Stream output, ReadOnlyMemory<byte> bytes, CancellationToken cancellation = default)
+    public static async Task WriteFrameAsync(Stream output, ReadOnlyMemory<byte> bytes, CancellationToken cancellation = default, int maxBytes = MaxMessageBytes)
     {
-        if (bytes.Length is 0 or > MaxMessageBytes) throw new BrowserProtocolException("MessageTooLarge");
+        if (bytes.Length == 0 || bytes.Length > maxBytes) throw new BrowserProtocolException("MessageTooLarge");
         var header = new byte[4];
         BinaryPrimitives.WriteUInt32LittleEndian(header, (uint)bytes.Length);
         await output.WriteAsync(header, cancellation);
