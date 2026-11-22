@@ -3,6 +3,7 @@ using System.Security.Principal;
 using System.Threading;
 using System.Windows.Threading;
 using NbrsType.Core;
+using NbrsType.BrowserIntegration;
 using NbrsType.Services;
 using NbrsType.ViewModels;
 using NbrsType.Views;
@@ -24,6 +25,8 @@ public partial class App : Application
     private PanelWindow? _panel;
     private SettingsWindow? _settingsWindow;
     private InputTarget? _settingsTarget;
+    private TextInputService _keys = null!;
+    private BrowserConnectionService? _browserConnection;
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -59,7 +62,15 @@ public partial class App : Application
             _hotKey = new HotKeyService(_settings.KeyboardShortcut);
             _settingsVm = new(_settings, store, startup, _input, _hotKey.Status, _hotKey);
             _snippetsVm = new(store, snippets, new ClipboardService());
-            _panelVm = new(_input, new TextInputService(_input), _settingsVm, _snippetsVm.Items);
+            _keys = new TextInputService(_input);
+            _panelVm = new(_input, _keys, _settingsVm, _snippetsVm.Items);
+            var browserKeyboard = new BrowserKeyboardService(_input, _keys, GetPanel);
+            _browserConnection = new BrowserConnectionService(AppContext.BaseDirectory, (request, peer, token) =>
+                Dispatcher.InvokeAsync(() => !_settings.BrowserIntegrationEnabled
+                    ? BrowserReply.Fail("Disabled", request.Id) : browserKeyboard.Open(request, peer),
+                    DispatcherPriority.Normal, token).Task);
+            _settingsVm.SettingsChanged += () => RunSafely(() => _browserConnection.ConfigureAsync(_settings.BrowserIntegrationEnabled));
+            RunSafely(() => _browserConnection.ConfigureAsync(_settings.BrowserIntegrationEnabled));
             _settingsVm.HideRequested += () => _panel?.HideKeyboard();
             _settingsVm.SettingsChanged += () => _tray?.SetShortcut(_settings.KeyboardShortcut);
             _tray = new TrayService(); _tray.SetShortcut(_settings.KeyboardShortcut);
@@ -99,6 +110,12 @@ public partial class App : Application
     {
         _input.Observe();
         if (_input.IsFullScreen) return;
+        _keys.ClearBrowserTarget();
+        GetPanel().ShowKeyboard();
+    }
+
+    private PanelWindow GetPanel()
+    {
         if (_panel is null)
         {
             _panel = new PanelWindow(_settings, _settingsVm, _panelVm, _input);
@@ -107,7 +124,7 @@ public partial class App : Application
             _panel.ClipboardRequested += () => RunSafely(async () =>
                 await ShowSettings(SettingsSection.Clipboard).PreviewHistoryAsync());
         }
-        _panel.ShowKeyboard();
+        return _panel;
     }
 
     private SettingsWindow ShowSettings(SettingsSection section)
@@ -163,6 +180,7 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        _browserConnection?.Dispose();
         _poll?.Stop(); _hotKey?.Dispose();
         _panelVm?.Paste.Dispose();
         _panel?.CloseForExit();

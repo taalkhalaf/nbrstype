@@ -62,11 +62,17 @@ public partial class PanelWindow : Window
     }
 
     internal void ShowKeyboard()
+        => RevealKeyboard(true);
+
+    internal void ShowKeyboardForBrowser()
+        => RevealKeyboard(false);
+
+    private void RevealKeyboard(bool observe)
     {
         _minimizedToBubble = false;
         _bubble?.Hide();
         _requestedVisible = true;
-        _input.Observe();
+        if (observe) _input.Observe();
         RefreshEnvironment();
     }
 

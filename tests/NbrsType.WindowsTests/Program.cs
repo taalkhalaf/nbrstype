@@ -15,6 +15,8 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        if (args is ["--browser-tests"]) return BrowserIntegrationTests.Run();
+        if (args is ["--browser-window-tests"]) return BrowserIntegrationTests.RunWindows();
         if (args is ["--explorer-qa", "q" or "ا"]) return TypeIntoExplorerFixture(args[1]);
 
         if (args is ["--type-qa-foreground"])
@@ -76,7 +78,7 @@ internal static class Program
             app.Resources.MergedDictionaries.Add(new System.Windows.ResourceDictionary
             { Source = new Uri("pack://application:,,,/nbrstype;component/Views/Theme.xaml") });
             var store = new JsonStore(root);
-            var input = new InputLanguageService(); input.Observe();
+            var input = new InputLanguageService(); // geometry tests use their own windows, not the user's fullscreen state
             var clipboard = new ClipboardService();
             var settings = new AppSettings { KeyboardFloating = true };
             var vm = new SettingsViewModel(settings, store, new StartupService(), input, "Test");
@@ -112,12 +114,12 @@ internal static class Program
             panel.MinimizeToBubble();
             if (panel.IsVisible || !panel.BubbleVisible || app.Windows.OfType<KeyboardBubble>().Count() != 1)
                 throw new Exception("Expected exactly one visible bubble");
-            panel.ShowKeyboard();
+            panel.ShowKeyboardForBrowser(); // same reveal/bubble restore path, without observing the unrelated foreground app
             if (!panel.IsVisible || panel.BubbleVisible || !settings.KeyboardFloating)
                 throw new Exception("Bubble restore must reopen the previous mode");
             var clamp = KeyboardBubble.Clamp(new System.Drawing.Rectangle(-1000, 0, 1000, 750), -1500, 799, 64, 64);
             if (clamp.X != -1000 || clamp.Y != 686) throw new Exception("Off-screen bubble not constrained");
-            Console.WriteLine("PASS one bubble, restore and monitor geometry");
+            Console.WriteLine("PASS one bubble, show-only restore and monitor geometry");
             panel.Close();
             if (panel.IsVisible) throw new Exception("Close must hide the panel");
             panel.CloseForExit();
@@ -164,7 +166,7 @@ internal static class Program
             var persistedSnippets = store.Load("snippets.json", () => new List<Snippet>());
             if (persistedSnippets.Single().Content != "after\nبعد")
                 throw new Exception("Closing Settings must commit a pending snippet edit");
-            Console.WriteLine("PASS single settings window / six sections / snippet edit autosave");
+            Console.WriteLine("PASS single settings window / seven sections / snippet edit autosave");
             TestTrayClicks();
             var ownWindow = new System.Windows.Window { Width = 300, Height = 200 };
             ownWindow.Show();
@@ -198,6 +200,8 @@ internal static class Program
                 Console.WriteLine("PASS startup registry service in isolated HKCU test key");
             }
             finally { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(testKey, false); }
+            if (args is not ["--skip-hotkey"])
+            {
             using (var first = new HotKeyService())
             {
                 if (!first.Registered) throw new Exception("Ctrl+Alt+K is already in use; close nbrstype before this test");
@@ -217,6 +221,8 @@ internal static class Program
                 if (!released.Registered) throw new Exception("Hotkey was not released");
                 Console.WriteLine("PASS hotkey released on dispose");
             }
+            }
+            else Console.WriteLine("SKIP existing global hotkey tests: preserve the running user's instance");
             if (TextDirectionHelper.For("123 مرحبًا", InputLanguage.English) != System.Windows.FlowDirection.RightToLeft) throw new Exception("RTL detection");
             if (TextDirectionHelper.For("123 Hello مرحبا", InputLanguage.Arabic) != System.Windows.FlowDirection.LeftToRight) throw new Exception("LTR detection");
             Console.WriteLine("PASS first strong character direction");

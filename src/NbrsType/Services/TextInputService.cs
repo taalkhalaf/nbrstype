@@ -10,6 +10,9 @@ internal sealed class TextInputService(InputLanguageService language)
 {
     private bool _sending;
     internal nint KeyboardWindow { get; set; }
+    private InputTarget? _browserTarget;
+    internal void BindBrowserTarget(InputTarget target) => _browserTarget = target;
+    internal void ClearBrowserTarget() => _browserTarget = null;
 
     public Task<InputResult> SendTextAsync(string text) => SendAsync(BuildText(text));
     public Task<InputResult> SendKeyAsync(ushort virtualKey) => SendAsync(KeyPair(virtualKey));
@@ -48,6 +51,9 @@ internal sealed class TextInputService(InputLanguageService language)
     internal async Task<InputTarget?> FindDestinationAsync()
     {
         var target = language.ActiveExternalTarget();
+        // A browser-opened panel never restores a window or follows focus into another app.
+        if (_browserTarget is not null)
+            return SameDestination(_browserTarget, target, true) ? target : null;
         // Taskbar/accessibility clients can explicitly activate WS_EX_NOACTIVATE windows.
         // Only an explicit key press in our registered keyboard may restore its previous destination.
         // Never restore from settings, a popup, or a different foreground application.

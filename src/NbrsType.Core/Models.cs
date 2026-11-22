@@ -2,6 +2,7 @@ namespace NbrsType.Core;
 
 public sealed class AppSettings
 {
+    public bool BrowserIntegrationEnabled { get; set; }
     public bool StartWithWindows { get; set; }
     public bool AlwaysOnTop { get; set; }
     public bool KeyboardFloating { get; set; } = true;

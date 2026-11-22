@@ -74,9 +74,19 @@
             </StackPanel></ScrollViewer></TabItem>
             <TabItem Header="النصوص المحفوظة"><views:SnippetsEditor x:Name="PhraseEditor" /></TabItem>
             <TabItem x:Name="ClipboardTab" Header="الحافظة" />
+            <TabItem Header="تكامل المتصفحات"><ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="22">
+                <TextBlock Text="تكامل المتصفحات" Style="{StaticResource SectionTitle}" />
+                <TextBlock Text="يهدف التكامل إلى فتح اللوحة بالضغط الأوسط داخل حقل كتابة، مع الحفاظ على وظيفة الزر خارج الحقول. يتطلب ذلك إضافة متصفح مستقلة." Style="{StaticResource MutedText}" />
+                <TextBlock Text="{Binding BrowserIntegrationStatus}" FontWeight="SemiBold" Margin="0,16,0,12" TextWrapping="Wrap" />
+                <CheckBox Content="السماح للإضافات المسجلة بطلب فتح اللوحة" IsChecked="{Binding BrowserIntegrationEnabled}"
+                          Visibility="{Binding BrowserIntegrationToggleVisibility}" />
+                <TextBlock Text="Chrome · Edge · Brave · Firefox" FlowDirection="LeftToRight" Margin="0,12,0,8" />
+                <TextBlock Text="جميع المتصفحات: مخطط لها — لا إضافات مثبتة أو اتصالات مثبتة في 0.5.0. لم يُفعّل فتح اللوحة بالزر الأوسط." Style="{StaticResource MutedText}" />
+                <TextBlock Text="يمكنك الاستمرار باستخدام Ctrl+Alt+K واللوحة الحالية. لا يقرأ مكوّن الاتصال نصوص الحقول ولا يكتب نصًا تلقائيًا." Style="{StaticResource MutedText}" Margin="0,14,0,0" />
+            </StackPanel></ScrollViewer></TabItem>
             <TabItem Header="حول التطبيق"><StackPanel Margin="22">
                 <Image Source="/nbrstype;component/Assets/brand-128.png" Width="100" Height="100" HorizontalAlignment="Right" FlowDirection="LeftToRight" />
-                <TextBlock Text="nbrstype 0.4.0" Style="{StaticResource SectionTitle}" />
+                <TextBlock Text="nbrstype 0.5.0" Style="{StaticResource SectionTitle}" />
                 <TextBlock Text="لوحة مفاتيح مرئية عربية وإنجليزية لنظام Windows x64." Style="{StaticResource MutedText}" />
                 <TextBlock Text="تُحفظ العبارات محليًا دون تشفير. قد ترفض التطبيقات المحمية أو المرتفعة صلاحياتها الإدخال." Style="{StaticResource MutedText}" Margin="0,8,0,0" />
             </StackPanel></TabItem>

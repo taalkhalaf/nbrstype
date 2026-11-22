@@ -36,6 +36,15 @@ try
                settings.PanelHeight == 360 && settings.PanelTop == 120);
     });
     var store = new JsonStore(root);
+    Check("0.4 settings upgrade keeps preferences and defaults browser integration off", () =>
+    {
+        File.WriteAllText(Path.Combine(root, "v040.json"), "{\"StartWithWindows\":true,\"KeyboardFloating\":false,\"KeyboardShortcut\":\"Ctrl+Alt+J\",\"BubbleX\":-420}");
+        var settings = store.Load("v040.json", () => new AppSettings());
+        Expect(!settings.BrowserIntegrationEnabled && settings.StartWithWindows && !settings.KeyboardFloating && settings.BubbleX == -420);
+        settings.BrowserIntegrationEnabled = true; store.Save("v040.json", settings);
+        var restored = new JsonStore(root).Load("v040.json", () => new AppSettings());
+        Expect(restored.BrowserIntegrationEnabled && restored.StartWithWindows && restored.KeyboardShortcut == "Ctrl+Alt+J");
+    });
     Check("Keyboard distribution, one-shot Shift, Arabic lam-alef and symbols", () =>
     {
         var english = KeyboardLayout.Create(InputLanguage.English, false, false);

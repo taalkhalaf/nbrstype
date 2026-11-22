@@ -1,6 +1,6 @@
-nbrstype 0.4.0 — Windows 10/11 x64
+nbrstype 0.5.0 — Windows 10/11 x64
 
-Run nbrstype-0.4.0-Setup.exe to install for the current user, then open nbrstype from Start.
+Run nbrstype-0.5.0-Setup.exe to install for the current user, then open nbrstype from Start.
 New users can leave Windows sign-in startup enabled. Change it later in Settings > General.
 For the optional ZIP, extract the entire archive and run nbrstype.exe. No separate .NET runtime is required.
 
@@ -19,3 +19,5 @@ Typing does not use the clipboard. Phrase paste temporarily uses it and restores
 Both Arabic and English keyboard layouts must already be installed in Windows.
 Protected/elevated applications may reject input. Full-screen detection is conservative.
 Browser extensions, middle-click opening, suggestions, autocorrect and voice input are not included.
+Settings > Browser Integration describes the Windows preparation. It is not a connected browser feature.
+The native messaging host remains dormant without a real allowed extension registration and explicit opt-in.

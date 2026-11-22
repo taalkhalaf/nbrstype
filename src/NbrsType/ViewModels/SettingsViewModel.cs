@@ -5,6 +5,23 @@ namespace NbrsType.ViewModels;
 
 internal sealed class SettingsViewModel : ObservableObject
 {
+    public bool BrowserIntegrationAvailable => NbrsType.BrowserIntegration.NativeHostRegistration.Discover(AppContext.BaseDirectory).Count > 0;
+    public Visibility BrowserIntegrationToggleVisibility => BrowserIntegrationAvailable ? Visibility.Visible : Visibility.Collapsed;
+    public string BrowserIntegrationStatus => BrowserIntegrationAvailable
+        ? "تسجيل مضيف Windows موجود. اتصال الإضافة غير مؤكد؛ لا يوجد متصفح متصل بمجرد التسجيل."
+        : "جانب Windows مُجهّز — يتطلب إضافة متصفح وتسجيل معرفها. التكامل الكامل غير متاح في هذا الإصدار.";
+    public bool BrowserIntegrationEnabled
+    {
+        get => _settings.BrowserIntegrationEnabled;
+        set
+        {
+            if (value == BrowserIntegrationEnabled || (value && !BrowserIntegrationAvailable)) return;
+            var previous = _settings.BrowserIntegrationEnabled;
+            _settings.BrowserIntegrationEnabled = value;
+            if (!Save()) _settings.BrowserIntegrationEnabled = previous;
+            Changed(); SettingsChanged?.Invoke();
+        }
+    }
     private readonly AppSettings _settings;
     private readonly JsonStore _store;
     private readonly StartupService _startup;

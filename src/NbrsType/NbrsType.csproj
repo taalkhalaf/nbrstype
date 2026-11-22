@@ -12,7 +12,10 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets/nbrstype.ico</ApplicationIcon>
   </PropertyGroup>
-  <ItemGroup><ProjectReference Include="../NbrsType.Core/NbrsType.Core.csproj" /></ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../NbrsType.Core/NbrsType.Core.csproj" />
+    <ProjectReference Include="../NbrsType.BrowserIntegration/NbrsType.BrowserIntegration.csproj" />
+  </ItemGroup>
   <ItemGroup>
     <Resource Include="Assets/brand-32.png;Assets/brand-64.png;Assets/brand-128.png" />
   </ItemGroup>

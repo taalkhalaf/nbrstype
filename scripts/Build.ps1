@@ -1,4 +1,4 @@
-param([switch]$Test, [switch]$Publish, [switch]$SelfContained, [switch]$Package, [switch]$Setup, [string]$Compiler)
+param([switch]$Test, [switch]$BrowserTest, [switch]$Publish, [switch]$SelfContained, [switch]$Package, [switch]$Setup, [string]$Compiler)
 $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path -Parent $PSScriptRoot
 $localDotnet = Join-Path $projectRoot '.build\dotnet10\dotnet.exe'
@@ -32,11 +32,19 @@ try {
         & '.\tests\NbrsType.WindowsTests\bin\Release\net10.0-windows10.0.19041.0\win-x64\NbrsType.WindowsTests.exe'
         if ($LASTEXITCODE -ne 0) { throw 'Windows tests failed' }
     }
+    if ($Test -or $BrowserTest) {
+        & '.\tests\NbrsType.WindowsTests\bin\Release\net10.0-windows10.0.19041.0\win-x64\NbrsType.WindowsTests.exe' --browser-tests
+        if ($LASTEXITCODE -ne 0) { throw 'Browser component tests failed' }
+    }
     if ($Package -or $Setup) {
         $output = Join-Path $releaseRoot 'win-x64-self-contained'
         $configPath = Join-Path $projectRoot 'NuGet.Config'
+        & $taskDotnet build src\NbrsType.BrowserHost\NbrsType.BrowserHost.csproj -c Release -r win-x64 -p:SelfContained=true "-p:RestoreConfigFile=$configPath" -o $output --nologo
+        if ($LASTEXITCODE -ne 0) { throw 'Native host self-contained build failed' }
+        # WindowsDesktop must be copied last: NetCore contains facade DLLs with shared names.
         & $taskDotnet build src\NbrsType\NbrsType.csproj -c Release -r win-x64 -p:SelfContained=true "-p:RestoreConfigFile=$configPath" -o $output --nologo
         if ($LASTEXITCODE -ne 0) { throw 'Self-contained build failed' }
+        & (Join-Path $PSScriptRoot 'VerifyRuntimePayload.ps1') -Payload $output -Packages $env:NUGET_PACKAGES
         Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'QUICKSTART.txt') -Destination $output
         Write-Host "Ready: $output\nbrstype.exe"
     }
@@ -45,7 +53,9 @@ try {
         $archive = "$archiveBase.zip"
         $revision = 1
         while (Test-Path -LiteralPath $archive) { $revision++; $archive = "$archiveBase.$revision.zip" }
-        Compress-Archive -Path (Join-Path $output '*') -DestinationPath $archive -CompressionLevel Optimal
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        [IO.Compression.ZipFile]::CreateFromDirectory($output, $archive, [IO.Compression.CompressionLevel]::Optimal, $false)
+        & (Join-Path $PSScriptRoot 'VerifyArchive.ps1') -Archive $archive -Payload $output
         $hash = Get-FileHash -LiteralPath $archive -Algorithm SHA256
         ($hash.Hash.ToLowerInvariant() + '  ' + (Split-Path -Leaf $archive)) | Set-Content -LiteralPath ($archive + '.sha256') -Encoding ASCII
         Write-Host "ZIP: $archive"
@@ -69,8 +79,11 @@ try {
         $flavor = if ($SelfContained) { 'win-x64-self-contained' } else { 'win-x64' }
         $standalone = if ($SelfContained) { 'true' } else { 'false' }
         $output = Join-Path $releaseRoot $flavor
+        & $taskDotnet publish src\NbrsType.BrowserHost\NbrsType.BrowserHost.csproj -c Release -r win-x64 --self-contained $standalone --configfile (Join-Path $projectRoot 'NuGet.Config') -o $output --nologo
+        if ($LASTEXITCODE -ne 0) { throw 'Native host publish failed' }
         & $taskDotnet publish src\NbrsType\NbrsType.csproj -c Release -r win-x64 --self-contained $standalone --configfile (Join-Path $projectRoot 'NuGet.Config') -o $output --nologo
         if ($LASTEXITCODE -ne 0) { throw 'Publish failed' }
+        if ($SelfContained) { & (Join-Path $PSScriptRoot 'VerifyRuntimePayload.ps1') -Payload $output -Packages $env:NUGET_PACKAGES }
         Write-Host "Ready: $output\nbrstype.exe"
     }
 }

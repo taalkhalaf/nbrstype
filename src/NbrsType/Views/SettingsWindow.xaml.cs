@@ -2,7 +2,7 @@ using NbrsType.ViewModels;
 
 namespace NbrsType.Views;
 
-internal enum SettingsSection { General, Language, Keyboard, Snippets, Clipboard, About }
+internal enum SettingsSection { General, Language, Keyboard, Snippets, Clipboard, BrowserIntegration, About }
 
 public partial class SettingsWindow : Window
 {
