@@ -1,0 +1,12 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>nbrstype extension QA</title>
+<style>body{font:18px Segoe UI;padding:24px;background:#eee;color:#111}input,textarea,[contenteditable]{display:block;margin:12px 0;padding:10px;width:440px;border:1px solid #777}textarea{height:90px}[contenteditable]{min-height:35px}#outside{height:120px}#shadow{margin:10px 0}</style>
+<h1>nbrstype extension QA</h1>
+<form id="safe-form"><input id="plain" aria-label="Plain text"><input id="search" type="search" aria-label="Search"><textarea id="multiline" aria-label="Multiline"></textarea><button id="submit">Submit test</button></form>
+<div id="editable" contenteditable="true" aria-label="Simple editable">ABC</div>
+<input id="password" type="password" aria-label="Password"><input id="otp" autocomplete="one-time-code"><input id="payment" autocomplete="cc-number"><input id="read-only" readonly><input id="disabled" disabled><input id="number" type="number"><input id="masked" style="-webkit-text-security:disc">
+<form><input id="login-user"><input type="password"></form>
+<div id="rich" contenteditable="true"><b>Rich editor excluded</b></div><div role="textbox" id="role-only">Role alone</div>
+<div id="shadow"></div><iframe id="frame" title="Frame field" srcdoc="<input aria-label='Frame text' id='frame-input'>"></iframe>
+<a id="link" href="#destination">Middle-click link</a><div id="outside">Middle click outside fields</div>
+<script>window.submissions=0; document.querySelectorAll('form').forEach(form=>form.addEventListener('submit',event=>{event.preventDefault();window.submissions++;})); document.querySelector('#shadow').attachShadow({mode:'open'}).innerHTML='<input id="shadow-input" aria-label="Shadow text">';</script>
+</html>

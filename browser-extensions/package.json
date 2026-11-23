@@ -1,0 +1,20 @@
+{
+  "name": "nbrstype-browser-extensions",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "test:browser": "node tests/browser.mjs",
+    "test:firefox": "node tests/firefox-dom.mjs",
+    "test:native-diagnostics": "node tests/native-diagnostics.mjs",
+    "package": "node scripts/build.mjs --package"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.65.1"
+  }
+}

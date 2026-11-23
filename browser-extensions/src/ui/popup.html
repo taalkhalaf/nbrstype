@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>nbrstype · تكامل المتصفح</title>
+<link rel="stylesheet" href="popup.css">
+<main>
+  <header><img src="../icons/128.png" width="42" height="42" alt=""><div><b dir="ltr">nbrstype</b><small>تكامل المتصفح · تطوير 0.1.0</small></div></header>
+  <section aria-labelledby="connection-title"><h1 id="connection-title">تطبيق Windows</h1><p id="status" role="status">جارٍ فحص الحالة…</p><button id="check">فحص الاتصال الآن</button></section>
+  <label class="toggle"><input id="middle" type="checkbox"> فتح اللوحة بالزر الأوسط في حقول الكتابة</label>
+  <section aria-labelledby="sites-title"><h2 id="sites-title">المواقع المسموح بها</h2><p id="current"></p><button id="grant-current" disabled>السماح في الموقع الحالي</button>
+    <label for="site">إضافة موقع</label><div class="row"><input id="site" type="url" dir="ltr" placeholder="https://example.com"><button id="grant-site">إضافة</button></div>
+    <button id="grant-all" class="secondary">السماح في جميع مواقع HTTP وHTTPS</button><ul id="sites"></ul>
+  </section>
+  <p id="notice" role="status"></p>
+  <footer>شغّل nbrstype 0.5.1 وسجّل المضيف ثم فعّل تكامل المتصفحات في إعدادات التطبيق. كلمات المرور ورموز التحقق والدفع والصفحات المحمية والمحررات المعقدة غير مدعومة. لا تُرسل محتويات الحقول إلى Windows.</footer>
+</main><script src="popup.js"></script>
+</html>

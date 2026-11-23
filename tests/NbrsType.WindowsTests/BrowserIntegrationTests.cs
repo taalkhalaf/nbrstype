@@ -79,6 +79,12 @@ internal static class BrowserIntegrationTests
         Pass("binary framing / truncation / EOF without dispatch / exactly one dispatch");
 
         var directory = Path.GetFullPath(AppContext.BaseDirectory);
+        var withoutSeparator = Path.TrimEndingDirectorySeparator(directory);
+        Check(BrowserPeerIdentity.PipeName(directory) == BrowserPeerIdentity.PipeName(withoutSeparator) &&
+            BrowserPeerIdentity.PipeName(withoutSeparator) == BrowserPeerIdentity.PipeName(withoutSeparator + Path.DirectorySeparatorChar) &&
+            BrowserPeerIdentity.PipeName(withoutSeparator) != BrowserPeerIdentity.PipeName(Path.Combine(directory, "different-install")),
+            "AppContext.BaseDirectory and trimmed host directory must use the same pipe, while installations remain isolated");
+        Pass("pipe identity normalizes application/host trailing separator and isolates another installation");
         var hostPath = Path.GetFullPath(Path.Combine(directory, NativeHostRegistration.HostExecutable));
         var origin = "chrome-extension://" + new string('a', 32) + "/";
         var manifestPath = Path.Combine(directory, "test-in-memory-only.json");

@@ -16,7 +16,7 @@ public static class BrowserPeerIdentity
     public static string PipeName(string directory)
     {
         var identity = WindowsIdentity.GetCurrent().User?.Value ?? throw new InvalidOperationException("Missing Windows SID");
-        var key = identity + "|" + Process.GetCurrentProcess().SessionId + "|" + Path.GetFullPath(directory).ToUpperInvariant();
+        var key = identity + "|" + Process.GetCurrentProcess().SessionId + "|" + Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory)).ToUpperInvariant();
         return "nbrstype.browser.v1." + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(key)))[..32];
     }
 
