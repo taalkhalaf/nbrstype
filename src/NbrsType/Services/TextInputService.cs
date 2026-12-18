@@ -18,25 +18,111 @@ internal sealed class TextInputService(InputLanguageService language)
 
     public Task<InputResult> SendTextAsync(string text) => SendAsync(BuildText(text));
     public Task<InputResult> SendKeyAsync(ushort virtualKey) => SendAsync(KeyPair(virtualKey));
+
+    public async Task<InputResult> SendChordAsync(IReadOnlyList<ushort> modifiers, ushort virtualKey)
+    {
+        if (modifiers.Count == 0) return await SendKeyAsync(virtualKey);
+        if (_sending) return new(false, "انتظر اكتمال إدراج النص السابق.");
+        _sending = true;
+        try
+        {
+            if (IsNativeInputBlocked) return new(false, "الإدخال محجوز لجلسة المتصفح؛ لا تحويل تلقائي إلى Windows.");
+            if (ModifiersPressed()) return new(false, "حرّر مفاتيح Shift وCtrl وAlt أولًا، ثم اضغط زر اللوحة.");
+            var planned = language.ActiveExternalTarget();
+            var plannedWasForeground = planned is not null;
+            if (planned is null && NativeMethods.GetForegroundWindow() == KeyboardWindow) planned = language.LastTarget;
+            var target = await FindDestinationAsync();
+            if (target is null) return new(false, "انقر حقل كتابة في تطبيق عادي أولًا، ثم استخدم اللوحة. لا إدخال في نوافذ nbrstype أو ملء الشاشة.");
+            if (!SameDestination(planned, target, plannedWasForeground))
+                return new(false, "تغيّرت الوجهة قبل بدء الإدراج؛ أُوقف الطلب.");
+
+            var chord = BuildChord(modifiers, virtualKey);
+            var size = Marshal.SizeOf<NativeMethods.NativeInput>();
+            var sent = (int)NativeMethods.SendInput((uint)chord.Length, chord, size);
+            if (sent == chord.Length) return new(true, "أُرسل الاختصار إلى التطبيق النشط.");
+
+            // Release any modifiers that may have been pressed before failure.
+            var release = BuildModifierReleases(modifiers, virtualKey, sent);
+            if (release.Length > 0) NativeMethods.SendInput((uint)release.Length, release, size);
+            return new(false, "لم يقبل Windows كامل الاختصار. قد تكون النافذة بصلاحيات أعلى أو محمية؛ لا تتوفر صلاحية لتجاوزها.");
+        }
+        finally { _sending = false; }
+    }
+
+    internal static bool TryMapTextToVirtualKey(string text, out ushort virtualKey)
+    {
+        virtualKey = 0;
+        if (string.IsNullOrEmpty(text) || text.Length != 1) return false;
+        var ch = char.ToUpperInvariant(text[0]);
+        if (ch is (>= 'A' and <= 'Z') or (>= '0' and <= '9'))
+        {
+            virtualKey = ch;
+            return true;
+        }
+        if (ch == ' ') { virtualKey = 0x20; return true; }
+        virtualKey = ch switch
+        {
+            'ض' => (ushort)'Q', 'ص' => (ushort)'W', 'ث' => (ushort)'E', 'ق' => (ushort)'R', 'ف' => (ushort)'T',
+            'غ' => (ushort)'Y', 'ع' => (ushort)'U', 'ه' => (ushort)'I', 'خ' => (ushort)'O', 'ح' => (ushort)'P',
+            'ش' => (ushort)'A', 'س' => (ushort)'S', 'ي' => (ushort)'D', 'ب' => (ushort)'F', 'ل' => (ushort)'G',
+            'ا' => (ushort)'H', 'ت' => (ushort)'J', 'ن' => (ushort)'K', 'م' => (ushort)'L',
+            'ئ' => (ushort)'Z', 'ء' => (ushort)'X', 'ؤ' => (ushort)'C', 'ر' => (ushort)'V',
+            'ى' => (ushort)'N', 'ة' => (ushort)'M', 'و' => 0xBC, 'ز' => 0xBE, 'ظ' => 0xBF,
+            'ذ' => 0xC0,
+            _ => 0
+        };
+        return virtualKey != 0;
+    }
+
     internal async Task<bool> PrepareExternalTargetAsync() => await FindDestinationAsync() is not null;
 
     internal static bool SendChord(ushort modifier, ushort key)
     {
-        var outer = KeyPair(modifier);
-        var inner = KeyPair(key);
-        NativeMethods.NativeInput[] chord = [outer[0], inner[0], inner[1], outer[1]];
+        var chord = BuildChord([modifier], key);
         var size = Marshal.SizeOf<NativeMethods.NativeInput>();
-        var sent = NativeMethods.SendInput(4, chord, size);
-        if (sent is 1 or 2 or 3)
+        var sent = (int)NativeMethods.SendInput((uint)chord.Length, chord, size);
+        if (sent > 0 && sent < chord.Length)
         {
-            NativeMethods.NativeInput[] release = sent == 2 ? [inner[1], outer[1]] : [outer[1]];
-            NativeMethods.SendInput((uint)release.Length, release, size);
+            var release = BuildModifierReleases([modifier], key, sent);
+            if (release.Length > 0) NativeMethods.SendInput((uint)release.Length, release, size);
         }
-        return sent == 4;
+        return sent == chord.Length;
     }
 
-    internal static NativeMethods.NativeInput[] KeyPair(ushort key) =>
-        [new() { Type = 1, VirtualKey = key }, new() { Type = 1, VirtualKey = key, Flags = 2 }];
+    private static NativeMethods.NativeInput[] BuildChord(IReadOnlyList<ushort> modifiers, ushort key)
+    {
+        var events = new List<NativeMethods.NativeInput>(modifiers.Count * 2 + 2);
+        foreach (var mod in modifiers) events.Add(KeyDown(mod));
+        events.Add(KeyDown(key));
+        events.Add(KeyUp(key));
+        for (var i = modifiers.Count - 1; i >= 0; i--) events.Add(KeyUp(modifiers[i]));
+        return events.ToArray();
+    }
+
+    private static NativeMethods.NativeInput[] BuildModifierReleases(IReadOnlyList<ushort> modifiers, ushort key, int sent)
+    {
+        var release = new List<NativeMethods.NativeInput>();
+        var keyUpIndex = modifiers.Count + 1;
+        if (sent > modifiers.Count && sent <= keyUpIndex) release.Add(KeyUp(key));
+        var pressedMods = Math.Min(sent, modifiers.Count);
+        for (var i = pressedMods - 1; i >= 0; i--)
+        {
+            var releaseIndex = modifiers.Count + 2 + (modifiers.Count - 1 - i);
+            if (sent <= releaseIndex) release.Add(KeyUp(modifiers[i]));
+        }
+        return release.ToArray();
+    }
+
+    private static bool IsExtendedKey(ushort key) =>
+        key is (>= 0x21 and <= 0x28) or 0x2D or 0x2E or 0x5B or 0x5C;
+
+    private static NativeMethods.NativeInput KeyDown(ushort key) =>
+        new() { Type = 1, VirtualKey = key, Flags = IsExtendedKey(key) ? 1u : 0u };
+
+    private static NativeMethods.NativeInput KeyUp(ushort key) =>
+        new() { Type = 1, VirtualKey = key, Flags = IsExtendedKey(key) ? 3u : 2u };
+
+    internal static NativeMethods.NativeInput[] KeyPair(ushort key) => [KeyDown(key), KeyUp(key)];
 
     internal static NativeMethods.NativeInput[] BuildText(string text)
     {

@@ -32,12 +32,19 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        AppLogger.Initialize(AppContext.BaseDirectory);
+        AppLogger.Info("Startup");
         DispatcherUnhandledException += (_, args) =>
         {
             args.Handled = true;
+            AppLogger.Error("DispatcherUnhandledException", args.Exception);
             Report("تعذر إكمال العملية. أعد المحاولة؛ إن استمرت المشكلة فأعد تشغيل nbrstype.");
         };
-        TaskScheduler.UnobservedTaskException += (_, args) => args.SetObserved();
+        TaskScheduler.UnobservedTaskException += (_, args) =>
+        {
+            args.SetObserved();
+            AppLogger.Error("UnobservedTaskException", args.Exception);
+        };
         try
         {
             var user = WindowsIdentity.GetCurrent().User?.Value ?? Environment.UserName;
@@ -177,11 +184,11 @@ public partial class App : Application
 
     private void RunSafely(Action action)
     {
-        try { action(); } catch (Exception) { Report("تعذر فتح النافذة. أعد المحاولة."); }
+        try { action(); } catch (Exception ex) { AppLogger.Error("RunSafely", ex); Report("تعذر فتح النافذة. أعد المحاولة."); }
     }
     private async void RunSafely(Func<Task> action)
     {
-        try { await action(); } catch (Exception) { Report("تعذر تنفيذ العملية. أعد المحاولة."); }
+        try { await action(); } catch (Exception ex) { AppLogger.Error("RunSafelyAsync", ex); Report("تعذر تنفيذ العملية. أعد المحاولة."); }
     }
 
     protected override void OnExit(ExitEventArgs e)

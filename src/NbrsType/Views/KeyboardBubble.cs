@@ -30,7 +30,7 @@ internal sealed class KeyboardBubble : Window
         AllowsTransparency = true;
         Background = Brushes.Transparent;
         WindowStartupLocation = WindowStartupLocation.Manual;
-        var image = new BitmapImage(new Uri("pack://application:,,,/nbrstype;component/Assets/brand-64.png"));
+        var image = new BitmapImage(new Uri("pack://application:,,,/nbrs.Type;component/Assets/brand-64.png"));
         Content = new System.Windows.Shapes.Ellipse
         {
             Fill = new ImageBrush(image) { Stretch = Stretch.Uniform },

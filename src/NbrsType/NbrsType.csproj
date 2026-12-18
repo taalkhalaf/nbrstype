@@ -8,7 +8,7 @@
     <ImplicitUsings>disable</ImplicitUsings>
     <PlatformTarget>x64</PlatformTarget>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
-    <AssemblyName>nbrstype</AssemblyName>
+    <AssemblyName>nbrs.Type</AssemblyName>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets/nbrstype.ico</ApplicationIcon>
   </PropertyGroup>
@@ -18,5 +18,6 @@
   </ItemGroup>
   <ItemGroup>
     <Resource Include="Assets/brand-32.png;Assets/brand-64.png;Assets/brand-128.png" />
+    <None Include="app.manifest.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

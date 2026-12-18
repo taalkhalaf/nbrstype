@@ -53,7 +53,18 @@ try
         Expect(english[1].Keys.Last().Action == KeyAction.Enter && KeyboardLayout.Numbers.Count == 10);
         Expect(KeyboardLayout.Create(InputLanguage.English, true, false)[0].Keys[0].Text == "Q");
         Expect(KeyboardLayout.Create(InputLanguage.Arabic, false, false)[2].Keys.Any(k => k.Text == "لا"));
+        Expect(KeyboardLayout.Create(InputLanguage.Arabic, false, false)[2].Keys.Any(k => k.Text == "ذ"));
+        Expect(KeyboardLayout.Create(InputLanguage.Arabic, false, false)[2].Keys.Any(k => k.Text == "،"));
+        Expect(KeyboardLayout.Create(InputLanguage.Arabic, true, false)[0].Keys.Any(k => k.Text == "َ"));
+        Expect(KeyboardLayout.Create(InputLanguage.Arabic, true, false)[1].Keys.Any(k => k.Text == "أ"));
         Expect(KeyboardLayout.Create(InputLanguage.English, false, true)[0].Keys.Any(k => k.Text == "@"));
+        var control = KeyboardLayout.Create(InputLanguage.Arabic, true, KeyboardMode.Control, ctrl: true);
+        Expect(control.Count == 3);
+        Expect(control[0].Keys.Any(k => k.Action == KeyAction.Copy));
+        Expect(control[1].Keys.Any(k => k.Action == KeyAction.ArrowUp));
+        Expect(control[2].Keys.First(k => k.Action == KeyAction.Ctrl).IsActive);
+        Expect(control[2].Keys.First(k => k.Action == KeyAction.Shift).IsActive);
+        Expect(!control[2].Keys.First(k => k.Action == KeyAction.Alt).IsActive);
     });
     Check("New profiles float and 0.2 saved docked mode is preserved", () =>
     {

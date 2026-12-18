@@ -137,7 +137,7 @@ internal static class BrowserIntegrationTests
         var denied = await BrowserPipe.SendAsync(deniedName, Request, _ => true, CancellationToken.None);
         Check(!denied.Success && denied.Code == "Unauthorized", "Non-host process authorized");
         deniedStop.Cancel(); await deniedServer;
-        Check(!BrowserPeerIdentity.MatchesProcess(Environment.ProcessId, Path.Combine(directory, "nbrstype.exe")), "Different image accepted");
+        Check(!BrowserPeerIdentity.MatchesProcess(Environment.ProcessId, Path.Combine(directory, "nbrs.Type.exe")), "Different image accepted");
         Pass("production peer check rejects test executable; full image path and OS peer PID enforced");
         using var unavailable = new CancellationTokenSource(150);
         Check(!(await BrowserPipe.SendAsync(pipeName + ".absent", Request, _ => true, unavailable.Token)).Success, "Missing app accepted");
@@ -165,7 +165,7 @@ internal static class BrowserIntegrationTests
     {
         var root = Path.Combine(FindRoot(), ".test-data/v050-browser-" + Guid.NewGuid().ToString("N"));
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
-        app.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/nbrstype;component/Views/Theme.xaml") });
+        app.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/nbrs.Type;component/Views/Theme.xaml") });
         var input = new InputLanguageService(); // isolated simulated environment; do not inherit another app's fullscreen state
         var keys = new TextInputService(input);
         var settings = new AppSettings();

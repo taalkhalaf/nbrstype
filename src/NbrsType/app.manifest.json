@@ -1,0 +1,8 @@
+{
+  "id": "nbrs-type",
+  "name": "لوحة مفاتيح نبراس",
+  "version": "0.6.0",
+  "executable": "nbrs.Type.exe",
+  "github_repo": "taalkhalaf/nbrstype",
+  "logs_dir": "logs"
+}

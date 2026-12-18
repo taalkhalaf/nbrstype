@@ -45,7 +45,7 @@ public static class BrowserPeerIdentity
     }
 
     public static bool AuthenticateServer(NamedPipeClientStream pipe, string directory) =>
-        GetNamedPipeServerProcessId(pipe.SafePipeHandle, out var server) && MatchesProcess((int)server, Path.Combine(directory, "nbrstype.exe"));
+        GetNamedPipeServerProcessId(pipe.SafePipeHandle, out var server) && MatchesProcess((int)server, Path.Combine(directory, "nbrs.Type.exe"));
 
     // Compare the full registered browser image path, not its process name or a caller-supplied PID.
     // This is defense in depth within the current Windows user, not an anti-malware boundary.

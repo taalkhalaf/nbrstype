@@ -49,7 +49,7 @@ internal static class Program
             {
                 var application = new System.Windows.Application { ShutdownMode = System.Windows.ShutdownMode.OnExplicitShutdown };
                 application.Resources.MergedDictionaries.Add(new System.Windows.ResourceDictionary
-                { Source = new Uri("pack://application:,,,/nbrstype;component/Views/Theme.xaml") });
+                { Source = new Uri("pack://application:,,,/nbrs.Type;component/Views/Theme.xaml") });
                 var service = new InputLanguageService(); service.Observe();
                 var foreground = NativeMethods.GetForegroundWindow();
                 NativeMethods.GetWindowThreadProcessId(foreground, out var process);
@@ -80,7 +80,7 @@ internal static class Program
         {
             var app = new System.Windows.Application { ShutdownMode = System.Windows.ShutdownMode.OnExplicitShutdown };
             app.Resources.MergedDictionaries.Add(new System.Windows.ResourceDictionary
-            { Source = new Uri("pack://application:,,,/nbrstype;component/Views/Theme.xaml") });
+            { Source = new Uri("pack://application:,,,/nbrs.Type;component/Views/Theme.xaml") });
             var store = new JsonStore(root);
             var input = new InputLanguageService(); // geometry tests use their own windows, not the user's fullscreen state
             var clipboard = new ClipboardService();

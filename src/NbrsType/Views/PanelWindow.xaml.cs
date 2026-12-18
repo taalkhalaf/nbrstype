@@ -20,6 +20,10 @@ public partial class PanelWindow : Window
     private readonly PanelViewModel _viewModel;
     private readonly InputLanguageService _input;
     private readonly DispatcherTimer _boundsTimer;
+    private readonly DispatcherTimer _repeatTimer;
+    private KeyboardKey? _repeatKey;
+    private Button? _repeatButton;
+    private Button? _suppressedRepeatClick;
     private HwndSource? _source;
     private bool _allowClose, _requestedVisible, _applyingPlacement, _wasFloating, _restoreFloatingBounds = true;
     private double _lastScale;
@@ -33,6 +37,11 @@ public partial class PanelWindow : Window
         DataContext = viewModel; settings.Normalize(); _wasFloating = settings.KeyboardFloating; _lastScale = settings.KeyboardScale;
         _boundsTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
         _boundsTimer.Tick += (_, _) => { _boundsTimer.Stop(); SaveFloatingBounds(); };
+        _repeatTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(420) };
+        _repeatTimer.Tick += RepeatTimer_Tick;
+        var spaceKey = new KeyboardKey("space", "Space", " ");
+        SpaceButton.Tag = spaceKey;
+        AttachRepeatHandlers(SpaceButton, spaceKey);
         SourceInitialized += InitializeNativeWindow;
         LocationChanged += QueueBoundsSave; SizeChanged += QueueBoundsSave;
         Closing += OnClosing;
@@ -189,21 +198,72 @@ public partial class PanelWindow : Window
         grid.Children.Clear(); grid.ColumnDefinitions.Clear();
         foreach (var key in keys)
         {
-            var button = new Button { Content = key.Label, Tag = key, Style = (Style)FindResource("Key") };
+            var styleName = key.IsActive ? "ActiveKey" : "Key";
+            var button = new Button { Content = key.Label, Tag = key, Style = (Style)FindResource(styleName) };
+            if (key.Action != KeyAction.Text && key.Action is not (
+                KeyAction.Backspace or KeyAction.Enter or
+                KeyAction.ArrowUp or KeyAction.ArrowDown or KeyAction.ArrowLeft or KeyAction.ArrowRight))
+                button.FontSize = 15;
             AutomationProperties.SetName(button, key.Action == KeyAction.Text ? key.Label : key.Action.ToString());
             AutomationProperties.SetAutomationId(button, key.Id);
             button.Click += Key_Click;
+            if (IsRepeatable(key)) AttachRepeatHandlers(button, key);
             Grid.SetColumn(button, grid.ColumnDefinitions.Count);
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(key.Units, GridUnitType.Star) });
             grid.Children.Add(button);
         }
     }
 
+    private static bool IsRepeatable(KeyboardKey key) =>
+        key.Id == "space" || key.Action is KeyAction.Backspace or KeyAction.Delete or
+            KeyAction.ArrowUp or KeyAction.ArrowDown or KeyAction.ArrowLeft or KeyAction.ArrowRight or
+            KeyAction.PageUp or KeyAction.PageDown;
+
+    private void AttachRepeatHandlers(Button button, KeyboardKey key)
+    {
+        button.PreviewMouseLeftButtonDown += (_, _) => StartRepeat(button, key);
+        button.PreviewMouseLeftButtonUp += (_, _) => StopRepeat();
+        button.MouseLeave += (_, _) => StopRepeat();
+    }
+
+    private void StartRepeat(Button button, KeyboardKey key)
+    {
+        _repeatTimer.Stop();
+        _repeatButton = button;
+        _repeatKey = key;
+        _suppressedRepeatClick = null;
+        _repeatTimer.Interval = TimeSpan.FromMilliseconds(420);
+        _repeatTimer.Start();
+    }
+
+    private void StopRepeat()
+    {
+        _repeatTimer.Stop();
+        _repeatKey = null;
+        _repeatButton = null;
+    }
+
+    private async void RepeatTimer_Tick(object? sender, EventArgs e)
+    {
+        if (_repeatKey is null || _repeatButton is null) { StopRepeat(); return; }
+        _suppressedRepeatClick = _repeatButton;
+        _repeatTimer.Interval = TimeSpan.FromMilliseconds(75);
+        await PressSafelyAsync(_repeatKey);
+    }
+
     private async void Key_Click(object sender, RoutedEventArgs e)
-    { if (sender is Button { Tag: KeyboardKey key }) await PressSafelyAsync(key); }
+    {
+        if (sender is Button button && ReferenceEquals(_suppressedRepeatClick, button))
+        { _suppressedRepeatClick = null; return; }
+        if (sender is Button { Tag: KeyboardKey key }) await PressSafelyAsync(key);
+    }
     private async Task PressSafelyAsync(KeyboardKey key)
     { try { await _viewModel.PressAsync(key); } catch (Exception) { _viewModel.Status = "تعذر إرسال المفتاح؛ أعد تحديد حقل الكتابة."; } }
-    private async void Space_Click(object sender, RoutedEventArgs e) => await PressSafelyAsync(new("space", "Space", " "));
+    private async void Space_Click(object sender, RoutedEventArgs e)
+    {
+        if (ReferenceEquals(_suppressedRepeatClick, SpaceButton)) { _suppressedRepeatClick = null; return; }
+        await PressSafelyAsync(new("space", "Space", " "));
+    }
     private async void InsertSnippet_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not Button { DataContext: Snippet snippet }) return;
@@ -228,7 +288,7 @@ public partial class PanelWindow : Window
     private void OnClosing(object? sender, CancelEventArgs e)
     {
         if (!_allowClose) { e.Cancel = true; HideKeyboard(); return; }
-        _boundsTimer.Stop(); SaveFloatingBounds(); _source?.RemoveHook(WndProc);
+        _boundsTimer.Stop(); _repeatTimer.Stop(); SaveFloatingBounds(); _source?.RemoveHook(WndProc);
         _bubble?.Close();
         _viewModel.KeysChanged -= RenderKeys; _settingsVm.SettingsChanged -= SettingsChanged;
     }

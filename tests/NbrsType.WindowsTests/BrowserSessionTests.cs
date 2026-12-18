@@ -344,7 +344,7 @@ internal static class BrowserSessionTests
     private static void WindowTests()
     {
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
-        app.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/nbrstype;component/Views/Theme.xaml") });
+        app.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/nbrs.Type;component/Views/Theme.xaml") });
         var input = new InputLanguageService();
         var hub = new BrowserSessionHub();
         var keys = new TextInputService(input) { NativeInputBlocked = () => hub.BlocksNativeInput };

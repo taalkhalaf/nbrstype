@@ -3,7 +3,7 @@ AppId={{780FDCD6-F430-426B-AC1B-713E590B68EC}
 AppName=nbrstype
 AppVersion={#ReleaseVersion}
 AppPublisher=nbrstype contributors
-DefaultDirName={localappdata}\Programs\nbrstype
+DefaultDirName={localappdata}\nbrs\nbrs.Type
 DefaultGroupName=nbrstype
 DisableDirPage=yes
 DisableProgramGroupPage=yes
@@ -12,9 +12,9 @@ ArchitecturesAllowed=x64os
 ArchitecturesInstallIn64BitMode=x64os
 MinVersion=10.0.17763
 SetupMutex=Local\nbrstype.Setup
-UninstallDisplayIcon={app}\nbrstype.exe
+UninstallDisplayIcon={app}\nbrs.Type.exe
 SetupIconFile=..\src\NbrsType\Assets\nbrstype.ico
-OutputBaseFilename=nbrstype-{#ReleaseVersion}-Setup
+OutputBaseFilename=nbrs.Type-{#ReleaseVersion}-Setup
 WizardStyle=modern
 Compression=zip
 RestartApplications=no
@@ -41,10 +41,10 @@ arabic.RunError=تعذر تحديث خيار التشغيل مع Windows. يمك
 Source: "{#PayloadPath}\*"; DestDir: "{app}"; Excludes: "*.pdb,*.ps1"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{userprograms}\nbrstype"; Filename: "{app}\nbrstype.exe"; WorkingDir: "{app}"
+Name: "{userprograms}\nbrstype"; Filename: "{app}\nbrs.Type.exe"; WorkingDir: "{app}"
 
 [Run]
-Filename: "{app}\nbrstype.exe"; Description: "{cm:LaunchProgram,nbrstype}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\nbrs.Type.exe"; Description: "{cm:LaunchProgram,nbrstype}"; Flags: nowait postinstall skipifsilent
 
 [Code]
 const
@@ -70,7 +70,7 @@ begin
   try
     Locator := CreateOleObject('WbemScripting.SWbemLocator');
     Wmi := Locator.ConnectServer('.', 'root\cimv2');
-    Processes := Wmi.ExecQuery('SELECT ProcessId FROM Win32_Process WHERE Name=''nbrstype.exe'' AND SessionId=' + IntToStr(SessionId));
+    Processes := Wmi.ExecQuery('SELECT ProcessId FROM Win32_Process WHERE Name=''nbrs.Type.exe'' AND SessionId=' + IntToStr(SessionId));
     Result := Processes.Count > 0;
   except
     Log('WMI process check unavailable; the file-in-use check remains active.');
@@ -109,7 +109,7 @@ var
 begin
   if CurStep <> ssPostInstall then
     Exit;
-  Executable := ExpandConstant('{app}\nbrstype.exe');
+  Executable := ExpandConstant('{app}\nbrs.Type.exe');
   if StartupPage.Values[0] then
     Success := RegWriteStringValue(HKCU, RunKey, 'nbrstype', '"' + Executable + '"')
   else if RegValueExists(HKCU, RunKey, 'nbrstype') then
@@ -139,7 +139,7 @@ var
 begin
   if CurUninstallStep <> usPostUninstall then
     Exit;
-  Executable := ExpandConstant('{app}\nbrstype.exe');
+  Executable := ExpandConstant('{app}\nbrs.Type.exe');
   if not RegQueryStringValue(HKCU, StateKey, 'InstallExe', Installed) or (CompareText(Installed, Executable) <> 0) then
     Exit;
   PreviouslyEnabled := RegQueryStringValue(HKCU, RunKey, 'nbrstype', RunValue) and

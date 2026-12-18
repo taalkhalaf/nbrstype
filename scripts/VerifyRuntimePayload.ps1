@@ -2,7 +2,7 @@ param([Parameter(Mandatory)][string]$Payload, [Parameter(Mandatory)][string]$Pac
 $ErrorActionPreference = 'Stop'
 $Packages = [IO.Path]::GetFullPath($Packages)
 $Payload = [IO.Path]::GetFullPath($Payload)
-$options = (Get-Content -LiteralPath (Join-Path $Payload 'nbrstype.runtimeconfig.json') -Raw | ConvertFrom-Json).runtimeOptions
+$options = (Get-Content -LiteralPath (Join-Path $Payload 'nbrs.Type.runtimeconfig.json') -Raw | ConvertFrom-Json).runtimeOptions
 $expected = @{}
 foreach ($framework in $options.includedFrameworks) {
     $package = $framework.name.ToLowerInvariant() + '.runtime.win-x64'

@@ -21,7 +21,7 @@ internal sealed class TrayService : IDisposable
 
     public TrayService()
     {
-        using (var resource = Application.GetResourceStream(new Uri("/nbrstype;component/Assets/brand-32.png", UriKind.Relative)).Stream)
+        using (var resource = Application.GetResourceStream(new Uri("/nbrs.Type;component/Assets/brand-32.png", UriKind.Relative)).Stream)
         using (var source = new Bitmap(resource))
             _brand = new Bitmap(source);
         _menu = new Forms.ContextMenuStrip

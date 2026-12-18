@@ -48,10 +48,10 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'Self-contained build failed' }
         & (Join-Path $PSScriptRoot 'VerifyRuntimePayload.ps1') -Payload $output -Packages $env:NUGET_PACKAGES
         Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'QUICKSTART.txt') -Destination $output
-        Write-Host "Ready: $output\nbrstype.exe"
+        Write-Host "Ready: $output\nbrs.Type.exe"
     }
     if ($Package) {
-        $archiveBase = Join-Path $releaseRoot "nbrstype-$release-win-x64-self-contained"
+        $archiveBase = Join-Path $releaseRoot "nbrs.Type-$release-win-x64-self-contained"
         $archive = "$archiveBase.zip"
         $revision = 1
         while (Test-Path -LiteralPath $archive) { $revision++; $archive = "$archiveBase.$revision.zip" }
@@ -72,7 +72,7 @@ try {
         if (!$Compiler) { throw 'Supply the Inno Setup compiler path with -Compiler.' }
         & $Compiler "/DReleaseVersion=$release" "/DPayloadPath=$output" "/O$releaseRoot" (Join-Path $PSScriptRoot 'nbrstype.iss')
         if ($LASTEXITCODE -ne 0) { throw 'Setup compilation failed' }
-        $installer = Join-Path $releaseRoot "nbrstype-$release-Setup.exe"
+        $installer = Join-Path $releaseRoot "nbrs.Type-$release-Setup.exe"
         $hash = Get-FileHash -LiteralPath $installer -Algorithm SHA256
         ($hash.Hash.ToLowerInvariant() + '  ' + (Split-Path -Leaf $installer)) | Set-Content -LiteralPath ($installer + '.sha256') -Encoding ASCII
         Write-Host "Setup: $installer"
@@ -86,7 +86,7 @@ try {
         & $taskDotnet publish src\NbrsType\NbrsType.csproj -c Release -r win-x64 --self-contained $standalone --configfile (Join-Path $projectRoot 'NuGet.Config') -o $output --nologo
         if ($LASTEXITCODE -ne 0) { throw 'Publish failed' }
         if ($SelfContained) { & (Join-Path $PSScriptRoot 'VerifyRuntimePayload.ps1') -Payload $output -Packages $env:NUGET_PACKAGES }
-        Write-Host "Ready: $output\nbrstype.exe"
+        Write-Host "Ready: $output\nbrs.Type.exe"
     }
 }
 finally {

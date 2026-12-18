@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:views="clr-namespace:NbrsType.Views"
         Title="nbrstype — الإعدادات" Width="920" Height="640" MinWidth="740" MinHeight="520"
-        Icon="/nbrstype;component/Assets/brand-64.png" Style="{StaticResource {x:Type Window}}" WindowStartupLocation="CenterScreen">
+        Icon="/nbrs.Type;component/Assets/brand-64.png" Style="{StaticResource {x:Type Window}}" WindowStartupLocation="CenterScreen">
     <Window.Resources>
         <Style TargetType="TabItem">
             <Setter Property="Template">
@@ -28,7 +28,7 @@
     <Grid Margin="20">
         <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
         <StackPanel Orientation="Horizontal" Margin="6,0,6,18">
-            <Image Source="/nbrstype;component/Assets/brand-64.png" Width="54" Height="54" Margin="0,0,12,0" FlowDirection="LeftToRight" />
+            <Image Source="/nbrs.Type;component/Assets/brand-64.png" Width="54" Height="54" Margin="0,0,12,0" FlowDirection="LeftToRight" />
             <StackPanel VerticalAlignment="Center">
                 <TextBlock Text="nbrstype" FontSize="22" FontWeight="SemiBold" />
                 <TextBlock Text="الإعدادات" Style="{StaticResource MutedText}" />
@@ -85,7 +85,7 @@
                 <TextBlock Text="يمكنك الاستمرار باستخدام Ctrl+Alt+K واللوحة الحالية. لا يقرأ مكوّن الاتصال نصوص الحقول ولا يكتب نصًا تلقائيًا." Style="{StaticResource MutedText}" Margin="0,14,0,0" />
             </StackPanel></ScrollViewer></TabItem>
             <TabItem Header="حول التطبيق"><StackPanel Margin="22">
-                <Image Source="/nbrstype;component/Assets/brand-128.png" Width="100" Height="100" HorizontalAlignment="Right" FlowDirection="LeftToRight" />
+                <Image Source="/nbrs.Type;component/Assets/brand-128.png" Width="100" Height="100" HorizontalAlignment="Right" FlowDirection="LeftToRight" />
                 <TextBlock Text="nbrstype 0.5.1" Style="{StaticResource SectionTitle}" />
                 <TextBlock Text="لوحة مفاتيح مرئية عربية وإنجليزية لنظام Windows x64." Style="{StaticResource MutedText}" />
                 <TextBlock Text="تُحفظ العبارات محليًا دون تشفير. قد ترفض التطبيقات المحمية أو المرتفعة صلاحياتها الإدخال." Style="{StaticResource MutedText}" Margin="0,8,0,0" />
