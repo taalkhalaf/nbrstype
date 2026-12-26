@@ -1,0 +1,45 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-release:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Install Inno Setup
+        shell: pwsh
+        run: |
+          choco install innosetup -y --no-progress
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (!(Test-Path $iscc)) { throw "ISCC.exe not found at $iscc" }
+          "ISCC_PATH=$iscc" >> $env:GITHUB_ENV
+
+      - name: Build Setup and ZIP
+        shell: pwsh
+        run: |
+          .\scripts\Build.ps1 -Test -Setup -Package -Compiler $env:ISCC_PATH
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            artifacts/*/nbrs.Type-*-Setup.exe
+            artifacts/*/nbrs.Type-*-Setup.exe.sha256
+            artifacts/*/nbrs.Type-*-win-x64-self-contained.zip
+            artifacts/*/nbrs.Type-*-win-x64-self-contained.zip.sha256
+          generate_release_notes: true
