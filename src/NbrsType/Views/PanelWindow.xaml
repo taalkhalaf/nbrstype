@@ -16,6 +16,48 @@
             <Setter Property="Background" Value="#464646" /><Setter Property="BorderBrush" Value="{StaticResource Accent}" />
             <Setter Property="BorderThickness" Value="1.5" />
         </Style>
+        <Style x:Key="IsoEnterKey" TargetType="Button" BasedOn="{StaticResource Key}">
+            <Setter Property="Margin" Value="0" /><Setter Property="Padding" Value="0" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid Background="{x:Null}">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="*" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Border x:Name="TopLeft" Grid.Row="0" Grid.Column="0" Margin="3,3,-3,3"
+                                    Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                    BorderThickness="1,1,0,1" CornerRadius="7,0,0,7" />
+                            <Border x:Name="TopRight" Grid.Row="0" Grid.Column="1" Margin="3,3,3,0"
+                                    Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                    BorderThickness="0,1,1,0" CornerRadius="0,7,0,0" />
+                            <Border x:Name="BottomRight" Grid.Row="1" Grid.Column="1" Margin="3,-3,3,3"
+                                    Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                    BorderThickness="1,0,1,1" CornerRadius="0,0,7,7" />
+                            <ContentPresenter Grid.Row="0" Grid.Column="0" Grid.ColumnSpan="2" Margin="0,3,3,3"
+                                              HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="TopLeft" Property="Background" Value="#424242" />
+                                <Setter TargetName="TopRight" Property="Background" Value="#424242" />
+                                <Setter TargetName="BottomRight" Property="Background" Value="#424242" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="TopLeft" Property="Background" Value="#575757" />
+                                <Setter TargetName="TopRight" Property="Background" Value="#575757" />
+                                <Setter TargetName="BottomRight" Property="Background" Value="#575757" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
         <Style x:Key="Tool" TargetType="Button" BasedOn="{StaticResource Key}">
             <Setter Property="FontSize" Value="14" /><Setter Property="Padding" Value="12,6" />
         </Style>

@@ -20,7 +20,7 @@ internal static class UpdateService
 
     static UpdateService()
     {
-        Http.DefaultRequestHeaders.UserAgent.ParseAdd("nbrs.Type/0.6.1");
+        Http.DefaultRequestHeaders.UserAgent.ParseAdd("nbrs.Type/0.6.2");
         Http.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
     }
 
@@ -29,7 +29,7 @@ internal static class UpdateService
         get
         {
             var ver = Assembly.GetExecutingAssembly().GetName().Version;
-            return ver is null ? new Version(0, 6, 1) : new Version(ver.Major, ver.Minor, Math.Max(0, ver.Build));
+            return ver is null ? new Version(0, 6, 2) : new Version(ver.Major, ver.Minor, Math.Max(0, ver.Build));
         }
     }
 

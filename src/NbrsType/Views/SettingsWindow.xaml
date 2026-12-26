@@ -86,7 +86,7 @@
             </StackPanel></ScrollViewer></TabItem>
             <TabItem Header="حول التطبيق"><StackPanel Margin="22">
                 <Image Source="/nbrs.Type;component/Assets/brand-128.png" Width="100" Height="100" HorizontalAlignment="Right" FlowDirection="LeftToRight" />
-                <TextBlock Text="nbrs.Type 0.6.1" Style="{StaticResource SectionTitle}" />
+                <TextBlock Text="nbrs.Type 0.6.2" Style="{StaticResource SectionTitle}" />
                 <TextBlock Text="لوحة مفاتيح مرئية عربية وإنجليزية لنظام Windows x64." Style="{StaticResource MutedText}" />
                 <TextBlock Text="تُحفظ العبارات محليًا دون تشفير. قد ترفض التطبيقات المحمية أو المرتفعة صلاحياتها الإدخال." Style="{StaticResource MutedText}" Margin="0,8,0,14" />
                 <CheckBox Content="البحث التلقائي عن التحديثات عند التشغيل" IsChecked="{Binding AutoCheckUpdates}" />

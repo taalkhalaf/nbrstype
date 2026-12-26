@@ -1,3 +1,4 @@
+using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -12,16 +13,23 @@ internal sealed class KeyboardBubble : Window
     private readonly AppSettings _settings;
     private readonly Action _save;
     private readonly Action _restore;
+    private readonly Action? _openSettings;
+    private readonly Action? _hideOnly;
+    private readonly Action? _exitApp;
     private nint _handle;
     private Point _press;
     private int _left, _top;
     private bool _dragging;
 
-    internal KeyboardBubble(AppSettings settings, Action save, Action restore)
+    internal KeyboardBubble(AppSettings settings, Action save, Action restore,
+        Action? openSettings = null, Action? hideOnly = null, Action? exitApp = null)
     {
         _settings = settings;
         _save = save;
         _restore = restore;
+        _openSettings = openSettings;
+        _hideOnly = hideOnly;
+        _exitApp = exitApp;
         Width = Height = 64;
         ShowActivated = ShowInTaskbar = Focusable = false;
         Topmost = true;
@@ -31,13 +39,36 @@ internal sealed class KeyboardBubble : Window
         Background = Brushes.Transparent;
         WindowStartupLocation = WindowStartupLocation.Manual;
         var image = new BitmapImage(new Uri("pack://application:,,,/nbrs.Type;component/Assets/brand-64.png"));
+        var menu = new ContextMenu { FlowDirection = FlowDirection.RightToLeft };
+        var showItem = new MenuItem { Header = "إظهار لوحة المفاتيح" };
+        showItem.Click += (_, _) => _restore();
+        menu.Items.Add(showItem);
+        if (_openSettings is not null)
+        {
+            var settingsItem = new MenuItem { Header = "الإعدادات" };
+            settingsItem.Click += (_, _) => _openSettings();
+            menu.Items.Add(settingsItem);
+        }
+        if (_hideOnly is not null)
+        {
+            var hideItem = new MenuItem { Header = "إخفاء الأيقونة فقط" };
+            hideItem.Click += (_, _) => _hideOnly();
+            menu.Items.Add(hideItem);
+        }
+        if (_exitApp is not null)
+        {
+            var exitItem = new MenuItem { Header = "خروج" };
+            exitItem.Click += (_, _) => _exitApp();
+            menu.Items.Add(exitItem);
+        }
         Content = new System.Windows.Shapes.Ellipse
         {
             Fill = new ImageBrush(image) { Stretch = Stretch.Uniform },
             Stroke = new SolidColorBrush(Color.FromRgb(153, 153, 153)),
             StrokeThickness = 1,
             Cursor = Cursors.Hand,
-            ToolTip = "فتح لوحة المفاتيح • اسحب لتغيير الموضع"
+            ToolTip = "فتح لوحة المفاتيح • اسحب لتغيير الموضع • زر أيمن للخيارات",
+            ContextMenu = menu
         };
         System.Windows.Automation.AutomationProperties.SetName(this, "استعادة لوحة المفاتيح");
         Title = "nbrstype — استعادة لوحة المفاتيح";
@@ -112,8 +143,8 @@ internal sealed class KeyboardBubble : Window
         if (!NativeMethods.GetWindowRect(_handle, out var bounds)) return;
         var width = Math.Max(1, bounds.Right - bounds.Left);
         var height = Math.Max(1, bounds.Bottom - bounds.Top);
-        var area = System.Windows.Forms.Screen.FromPoint(new System.Drawing.Point(x + width / 2, y + height / 2)).WorkingArea;
+        var area = System.Windows.Forms.Screen.FromPoint(new System.Drawing.Point(x + width / 2, y + height / 2)).Bounds;
         var position = Clamp(area, x, y, width, height);
-        NativeMethods.SetWindowPos(_handle, 0, position.X, position.Y, 0, 0, 0x0015);
+        NativeMethods.SetWindowPos(_handle, -1, position.X, position.Y, 0, 0, 0x0011);
     }
 }

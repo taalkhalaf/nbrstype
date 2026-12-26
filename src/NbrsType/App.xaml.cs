@@ -144,6 +144,7 @@ public partial class App : Application
             _panel.SettingsRequested += () => RunSafely(() => ShowSettings(SettingsSection.General));
             _panel.ClipboardRequested += () => RunSafely(async () =>
                 await ShowSettings(SettingsSection.Clipboard).PreviewHistoryAsync());
+            _panel.ExitRequested += () => Shutdown();
         }
         return _panel;
     }

@@ -14,7 +14,7 @@ namespace NbrsType.Views;
 
 public partial class PanelWindow : Window
 {
-    internal event Action? SnippetsRequested, SettingsRequested, ClipboardRequested;
+    internal event Action? SnippetsRequested, SettingsRequested, ClipboardRequested, ExitRequested;
     private readonly AppSettings _settings;
     private readonly SettingsViewModel _settingsVm;
     private readonly PanelViewModel _viewModel;
@@ -117,7 +117,13 @@ public partial class PanelWindow : Window
         }
         if (_requestedVisible && _minimizedToBubble)
         {
-            _bubble ??= new KeyboardBubble(_settings, () => _settingsVm.Save(), ShowKeyboard);
+            _bubble ??= new KeyboardBubble(
+                _settings,
+                () => _settingsVm.Save(),
+                ShowKeyboard,
+                () => SettingsRequested?.Invoke(),
+                HideKeyboard,
+                () => ExitRequested?.Invoke());
             _bubble.Reveal(_input.LastTarget?.Window ?? 0);
             return;
         }
@@ -186,11 +192,87 @@ public partial class PanelWindow : Window
         NumbersHost.Visibility = _settings.ShowNumberRow ? Visibility.Visible : Visibility.Collapsed;
         NumbersHeight.Height = _settings.ShowNumberRow ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
         RowsHost.Children.Clear(); RowsHost.RowDefinitions.Clear();
-        foreach (var row in _viewModel.Rows)
+        var rows = _viewModel.Rows;
+        var hasIsoEnter = rows.Count == 3 &&
+            rows[1].Keys.Any(k => k.Id == "enter") &&
+            rows[2].Keys.Any(k => k.Id == "spacer-enter");
+        if (hasIsoEnter)
+        {
+            for (var r = 0; r < 3; r++) RowsHost.RowDefinitions.Add(new RowDefinition());
+            var row0 = new Grid();
+            Grid.SetRow(row0, 0);
+            RenderRow(row0, rows[0].Keys);
+            RowsHost.Children.Add(row0);
+            RenderControlNavRows(rows[1].Keys, rows[2].Keys);
+            return;
+        }
+        foreach (var row in rows)
         {
             var grid = new Grid(); Grid.SetRow(grid, RowsHost.RowDefinitions.Count);
             RowsHost.RowDefinitions.Add(new RowDefinition()); RenderRow(grid, row.Keys); RowsHost.Children.Add(grid);
         }
+    }
+
+    private void RenderControlNavRows(IReadOnlyList<KeyboardKey> row1, IReadOnlyList<KeyboardKey> row2)
+    {
+        var navGrid = new Grid();
+        Grid.SetRow(navGrid, 1);
+        Grid.SetRowSpan(navGrid, 2);
+        navGrid.RowDefinitions.Add(new RowDefinition());
+        navGrid.RowDefinitions.Add(new RowDefinition());
+        for (var c = 0; c < 8; c++)
+            navGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.25, GridUnitType.Star) });
+
+        KeyboardKey? enterKey = null;
+        var col = 0;
+        foreach (var key in row1)
+        {
+            if (key.Id == "enter") { enterKey = key; break; }
+            var btn = CreateKeyButton(key);
+            Grid.SetRow(btn, 0);
+            Grid.SetColumn(btn, col++);
+            navGrid.Children.Add(btn);
+        }
+
+        col = 0;
+        foreach (var key in row2)
+        {
+            if (key.Id == "spacer-enter") { col++; continue; }
+            var btn = CreateKeyButton(key);
+            Grid.SetRow(btn, 1);
+            Grid.SetColumn(btn, col++);
+            navGrid.Children.Add(btn);
+        }
+
+        if (enterKey is not null)
+        {
+            var enterBtn = new Button { Content = enterKey.Label, Tag = enterKey, Style = (Style)FindResource("IsoEnterKey") };
+            AutomationProperties.SetName(enterBtn, enterKey.Action.ToString());
+            AutomationProperties.SetAutomationId(enterBtn, enterKey.Id);
+            enterBtn.Click += Key_Click;
+            Grid.SetRow(enterBtn, 0);
+            Grid.SetRowSpan(enterBtn, 2);
+            Grid.SetColumn(enterBtn, 6);
+            Grid.SetColumnSpan(enterBtn, 2);
+            navGrid.Children.Add(enterBtn);
+        }
+
+        RowsHost.Children.Add(navGrid);
+    }
+
+    private Button CreateKeyButton(KeyboardKey key)
+    {
+        var styleName = key.IsActive ? "ActiveKey" : "Key";
+        var button = new Button { Content = key.Label, Tag = key, Style = (Style)FindResource(styleName) };
+        if (key.Action != KeyAction.Text && key.Action is not (
+            KeyAction.Backspace or KeyAction.Enter or
+            KeyAction.ArrowUp or KeyAction.ArrowDown or KeyAction.ArrowLeft or KeyAction.ArrowRight))
+            button.FontSize = 15;
+        AutomationProperties.SetName(button, key.Action == KeyAction.Text ? key.Label : key.Action.ToString());
+        AutomationProperties.SetAutomationId(button, key.Id);
+        button.Click += Key_Click;
+        if (IsRepeatable(key)) AttachRepeatHandlers(button, key);
+        return button;
     }
 
     private void RenderRow(Grid grid, IReadOnlyList<KeyboardKey> keys)
@@ -206,16 +288,7 @@ public partial class PanelWindow : Window
                 grid.Children.Add(spacer);
                 continue;
             }
-            var styleName = key.IsActive ? "ActiveKey" : "Key";
-            var button = new Button { Content = key.Label, Tag = key, Style = (Style)FindResource(styleName) };
-            if (key.Action != KeyAction.Text && key.Action is not (
-                KeyAction.Backspace or KeyAction.Enter or
-                KeyAction.ArrowUp or KeyAction.ArrowDown or KeyAction.ArrowLeft or KeyAction.ArrowRight))
-                button.FontSize = 15;
-            AutomationProperties.SetName(button, key.Action == KeyAction.Text ? key.Label : key.Action.ToString());
-            AutomationProperties.SetAutomationId(button, key.Id);
-            button.Click += Key_Click;
-            if (IsRepeatable(key)) AttachRepeatHandlers(button, key);
+            var button = CreateKeyButton(key);
             Grid.SetColumn(button, grid.ColumnDefinitions.Count);
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(key.Units, GridUnitType.Star) });
             grid.Children.Add(button);

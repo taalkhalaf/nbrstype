@@ -162,7 +162,7 @@ public static class KeyboardLayout
             new("end", "End", Action: KeyAction.End, Units: 1.25),
             new("pgup", "PgUp", Action: KeyAction.PageUp, Units: 1.25),
             new("pgdn", "PgDn", Action: KeyAction.PageDown, Units: 1.25),
-            new("spacer-1", "", Action: KeyAction.Text, Units: 1.25),
+            new("delete", "Del", Action: KeyAction.Delete, Units: 1.25),
             new("arrow-up", "↑", Action: KeyAction.ArrowUp, Units: 1.25),
             new("enter", "↵", Action: KeyAction.Enter, Units: 2.5)
         ];
@@ -175,7 +175,7 @@ public static class KeyboardLayout
             new("arrow-left", "←", Action: KeyAction.ArrowLeft, Units: 1.25),
             new("arrow-down", "↓", Action: KeyAction.ArrowDown, Units: 1.25),
             new("arrow-right", "→", Action: KeyAction.ArrowRight, Units: 1.25),
-            new("delete", "Del", Action: KeyAction.Delete, Units: 1.25)
+            new("spacer-enter", "", Action: KeyAction.Text, Units: 1.25)
         ];
         return [new KeyboardRow(row0), new KeyboardRow(row1), new KeyboardRow(row2)];
     }
