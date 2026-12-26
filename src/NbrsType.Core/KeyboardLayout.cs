@@ -41,7 +41,8 @@ public sealed record KeyboardRow(IReadOnlyList<KeyboardKey> Keys);
 
 public static class KeyboardLayout
 {
-    public static IReadOnlyList<KeyboardKey> Numbers { get; } = "1234567890".Select(c => TextKey(c.ToString())).ToArray();
+    public static IReadOnlyList<KeyboardKey> Numbers { get; } =
+        new[] { "ذ", "1", "2", "3", "4", "5", "6", "7", "8", "9", "0" }.Select(TextKey).ToArray();
 
     public static IReadOnlyList<KeyboardRow> Create(InputLanguage language, bool shift, bool symbols)
         => Create(language, shift, symbols ? KeyboardMode.Symbols : KeyboardMode.Letters);
@@ -72,7 +73,7 @@ public static class KeyboardLayout
         [
             ["ض", "ص", "ث", "ق", "ف", "غ", "ع", "ه", "خ", "ح", "ج", "د"],
             ["ش", "س", "ي", "ب", "ل", "ا", "ت", "ن", "م", "ك", "ط"],
-            ["ذ", "ئ", "ء", "ؤ", "ر", "لا", "ى", "ة", "و", "ز", "ظ"]
+            ["ئ", "ء", "ؤ", "ر", "لا", "ى", "ة", "و", "ز", "ظ"]
         ];
         var result = rows.Select(row => row.Select(TextKey).ToList()).ToArray();
         result[0].Add(new("backspace", "⌫", Action: KeyAction.Backspace, Units: 1.5));
@@ -146,34 +147,35 @@ public static class KeyboardLayout
     {
         KeyboardKey[] row0 =
         [
-            new("esc", "Esc", Action: KeyAction.Escape, Units: 1.1),
+            new("esc", "Esc", Action: KeyAction.Escape, Units: 1.0),
             new("tab", "Tab ⇥", Action: KeyAction.Tab, Units: 1.2),
-            new("select-all", "تحديد الكل", Action: KeyAction.SelectAll, Units: 1.4),
+            new("select-all", "تحديد الكل", Action: KeyAction.SelectAll, Units: 1.6),
             new("copy", "نسخ", Action: KeyAction.Copy, Units: 1.1),
             new("cut", "قص", Action: KeyAction.Cut, Units: 1.1),
             new("paste", "لصق", Action: KeyAction.Paste, Units: 1.1),
-            new("undo", "تراجع", Action: KeyAction.Undo, Units: 1.1),
-            new("delete", "Del", Action: KeyAction.Delete, Units: 1.1),
-            new("backspace", "⌫", Action: KeyAction.Backspace, Units: 1.4)
+            new("undo", "تراجع", Action: KeyAction.Undo, Units: 1.2),
+            new("backspace", "⌫", Action: KeyAction.Backspace, Units: 1.7)
         ];
         KeyboardKey[] row1 =
         [
-            new("home", "Home", Action: KeyAction.Home, Units: 1.3),
-            new("end", "End", Action: KeyAction.End, Units: 1.3),
-            new("pgup", "PgUp", Action: KeyAction.PageUp, Units: 1.3),
-            new("arrow-up", "↑", Action: KeyAction.ArrowUp, Units: 1.4),
-            new("pgdn", "PgDn", Action: KeyAction.PageDown, Units: 1.3),
-            new("enter", "↵", Action: KeyAction.Enter, Units: 1.6)
+            new("home", "Home", Action: KeyAction.Home, Units: 1.25),
+            new("end", "End", Action: KeyAction.End, Units: 1.25),
+            new("pgup", "PgUp", Action: KeyAction.PageUp, Units: 1.25),
+            new("pgdn", "PgDn", Action: KeyAction.PageDown, Units: 1.25),
+            new("spacer-1", "", Action: KeyAction.Text, Units: 1.25),
+            new("arrow-up", "↑", Action: KeyAction.ArrowUp, Units: 1.25),
+            new("enter", "↵", Action: KeyAction.Enter, Units: 2.5)
         ];
         KeyboardKey[] row2 =
         [
-            new("ctrl", ctrl ? "Ctrl •" : "Ctrl", Action: KeyAction.Ctrl, Units: 1.3, IsActive: ctrl),
-            new("shift", shift ? "Shift •" : "Shift", Action: KeyAction.Shift, Units: 1.3, IsActive: shift),
-            new("alt", alt ? "Alt •" : "Alt", Action: KeyAction.Alt, Units: 1.2, IsActive: alt),
-            new("win", win ? "Win •" : "Win", Action: KeyAction.Win, Units: 1.2, IsActive: win),
-            new("arrow-left", "←", Action: KeyAction.ArrowLeft, Units: 1.3),
-            new("arrow-down", "↓", Action: KeyAction.ArrowDown, Units: 1.3),
-            new("arrow-right", "→", Action: KeyAction.ArrowRight, Units: 1.3)
+            new("ctrl", ctrl ? "Ctrl •" : "Ctrl", Action: KeyAction.Ctrl, Units: 1.25, IsActive: ctrl),
+            new("shift", shift ? "Shift •" : "Shift", Action: KeyAction.Shift, Units: 1.25, IsActive: shift),
+            new("alt", alt ? "Alt •" : "Alt", Action: KeyAction.Alt, Units: 1.25, IsActive: alt),
+            new("win", win ? "Win •" : "Win", Action: KeyAction.Win, Units: 1.25, IsActive: win),
+            new("arrow-left", "←", Action: KeyAction.ArrowLeft, Units: 1.25),
+            new("arrow-down", "↓", Action: KeyAction.ArrowDown, Units: 1.25),
+            new("arrow-right", "→", Action: KeyAction.ArrowRight, Units: 1.25),
+            new("delete", "Del", Action: KeyAction.Delete, Units: 1.25)
         ];
         return [new KeyboardRow(row0), new KeyboardRow(row1), new KeyboardRow(row2)];
     }

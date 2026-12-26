@@ -50,10 +50,10 @@ try
         var english = KeyboardLayout.Create(InputLanguage.English, false, false);
         Expect(english.Count == 3 && english[0].Keys[0].Text == "q" && english[1].Keys[0].Text == "a");
         Expect(english[2].Keys[0].Action == KeyAction.Shift && english[0].Keys.Last().Action == KeyAction.Backspace);
-        Expect(english[1].Keys.Last().Action == KeyAction.Enter && KeyboardLayout.Numbers.Count == 10);
+        Expect(english[1].Keys.Last().Action == KeyAction.Enter && KeyboardLayout.Numbers.Count == 11);
+        Expect(KeyboardLayout.Numbers[0].Text == "ذ" && KeyboardLayout.Numbers[1].Text == "1");
         Expect(KeyboardLayout.Create(InputLanguage.English, true, false)[0].Keys[0].Text == "Q");
         Expect(KeyboardLayout.Create(InputLanguage.Arabic, false, false)[2].Keys.Any(k => k.Text == "لا"));
-        Expect(KeyboardLayout.Create(InputLanguage.Arabic, false, false)[2].Keys.Any(k => k.Text == "ذ"));
         Expect(KeyboardLayout.Create(InputLanguage.Arabic, false, false)[2].Keys.Any(k => k.Text == "،"));
         Expect(KeyboardLayout.Create(InputLanguage.Arabic, true, false)[0].Keys.Any(k => k.Text == "َ"));
         Expect(KeyboardLayout.Create(InputLanguage.Arabic, true, false)[1].Keys.Any(k => k.Text == "أ"));

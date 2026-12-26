@@ -11,6 +11,7 @@ public sealed class AppSettings
     public int? BubbleY { get; set; }
     public bool ShowNumberRow { get; set; } = true;
     public bool KeepKeyboardVisible { get; set; } = true;
+    public bool AutoCheckUpdates { get; set; } = true;
     public double KeyboardScale { get; set; } = 1;
     public string KeyboardShortcut { get; set; } = "Ctrl+Alt+K";
     public double PanelLeft { get; set; } = 120;

@@ -68,6 +68,15 @@ public partial class App : Application
             try { _settings.StartWithWindows = startup.IsEnabled(); }
             catch (Exception) { warnings.Add("تعذر قراءة حالة التشغيل مع Windows."); }
             _hotKey = new HotKeyService(_settings.KeyboardShortcut);
+            if (_settings.AutoCheckUpdates)
+            {
+                RunSafely(async () =>
+                {
+                    var update = await UpdateService.CheckForUpdatesAsync();
+                    if (update.UpdateAvailable)
+                        Report($"يتوفر إصدار جديد ({update.LatestVersion}). افتح الإعدادات ← حول التطبيق للتحديث.");
+                });
+            }
             _settingsVm = new(_settings, store, startup, _input, _hotKey.Status, _hotKey);
             _snippetsVm = new(store, snippets, new ClipboardService());
             _keys = new TextInputService(_input);

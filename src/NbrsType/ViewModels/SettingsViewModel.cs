@@ -86,6 +86,17 @@ internal sealed class SettingsViewModel : ObservableObject
     public bool KeyboardFloating { get => _settings.KeyboardFloating; set { if (value == KeyboardFloating) return; _settings.KeyboardFloating = value; Save(); Changed(); SettingsChanged?.Invoke(); } }
     public bool ShowNumberRow { get => _settings.ShowNumberRow; set { if (value == ShowNumberRow) return; _settings.ShowNumberRow = value; Save(); Changed(); SettingsChanged?.Invoke(); } }
     public bool KeepKeyboardVisible { get => _settings.KeepKeyboardVisible; set { if (value == KeepKeyboardVisible) return; _settings.KeepKeyboardVisible = value; Save(); Changed(); SettingsChanged?.Invoke(); } }
+    public bool AutoCheckUpdates { get => _settings.AutoCheckUpdates; set { if (value == AutoCheckUpdates) return; _settings.AutoCheckUpdates = value; Save(); Changed(); } }
+    private string _updateStatus = $"الإصدار الحالي: {UpdateService.CurrentVersion}";
+    public string UpdateStatus { get => _updateStatus; private set => Set(ref _updateStatus, value); }
+    public AsyncCommand CheckUpdatesCommand => new(async () =>
+    {
+        UpdateStatus = "جارٍ التحقق من التحديثات…";
+        var result = await UpdateService.CheckForUpdatesAsync();
+        UpdateStatus = result.Message;
+        if (result.UpdateAvailable)
+            WindowsSettings.TryOpen(result.ReleaseUrl);
+    }, _ => UpdateStatus = "تعذر التحقق من التحديثات.");
     public double KeyboardScale { get => _settings.KeyboardScale; set { var bounded = Math.Clamp(value, 0.8, 1.4); if (Math.Abs(bounded - KeyboardScale) < 0.001) return; _settings.KeyboardScale = bounded; Save(); Changed(); SettingsChanged?.Invoke(); } }
     public string DataPath => _store.DirectoryPath;
     public bool StartWithWindows

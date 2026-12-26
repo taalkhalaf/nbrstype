@@ -198,6 +198,14 @@ public partial class PanelWindow : Window
         grid.Children.Clear(); grid.ColumnDefinitions.Clear();
         foreach (var key in keys)
         {
+            if (key.Id.StartsWith("spacer-", StringComparison.Ordinal))
+            {
+                var spacer = new Border();
+                Grid.SetColumn(spacer, grid.ColumnDefinitions.Count);
+                grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(key.Units, GridUnitType.Star) });
+                grid.Children.Add(spacer);
+                continue;
+            }
             var styleName = key.IsActive ? "ActiveKey" : "Key";
             var button = new Button { Content = key.Label, Tag = key, Style = (Style)FindResource(styleName) };
             if (key.Action != KeyAction.Text && key.Action is not (

@@ -1,6 +1,6 @@
-nbrstype 0.6.0 — Windows 10/11 x64
+nbrstype 0.6.1 — Windows 10/11 x64
 
-Run nbrs.Type-0.6.0-Setup.exe to install for the current user, then open nbrstype from Start.
+Run nbrs.Type-0.6.1-Setup.exe to install for the current user, then open nbrstype from Start.
 New users can leave Windows sign-in startup enabled. Change it later in Settings > General.
 For the optional ZIP, extract the entire archive and run nbrs.Type.exe. No separate .NET runtime is required.
 
