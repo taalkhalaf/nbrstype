@@ -1,3 +1,5 @@
+using System.IO;
+
 namespace NbrsType.Services;
 
 /// <summary>Writes diagnostic lifecycle and error events to the local logs\ folder without recording keystrokes or field text.</summary>
